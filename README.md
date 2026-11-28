@@ -310,6 +310,23 @@ aiplam profile switch default,initech    # next month: unlink acme's playbooks, 
   `profile add` creates more, not enabled.
 - No command changes a profile's target folders or agent: edit its file, or remove the profile and create it again.
 
+#### Several agents at once
+
+To use several agents in the same managed folder, give each its own profile, from its template, and register the
+playbooks in all of them: the same playbook can be in several enabled profiles, as long as their target folders do not
+overlap (two templates that share a folder, such as `junie:standard` and `codex` with `.agents/skills`, cannot hold the
+same playbook enabled together).
+
+```bash
+aiplam init . --agent claude --profile claude                # Claude Code: .claude/skills, .claude/agents...
+aiplam profile add junie --agent junie:standard              # Junie: .agents/skills, .junie/agents...
+aiplam profile enable junie
+aiplam add acme ../acme-ai-playbook --profile claude,junie   # linked for both
+aiplam update acme --profile claude,junie
+```
+
+With more than one profile enabled, `add`, `update` and `remove` need `--profile`.
+
 ### Managed folders
 
 A **managed folder** is a folder with a `.aiplam` folder (the **aiplam configuration folder**):
@@ -431,7 +448,10 @@ removes a link that something else still needs. A command refuses to run, and ch
 
 - two playbooks would link something at the same place, in the same profile or in profiles enabled together, even if
   both would link the same artifact;
-- the same playbook (same name and playbook folder) would be registered in two enabled profiles;
+- the same playbook (same name and playbook folder) would be registered in two enabled profiles whose target folders
+  overlap: the same folder (however it is reached, through links or in another case), or one inside the other. With
+  target folders apart, each profile links the playbook in its own (see
+  [Several agents at once](#several-agents-at-once));
 - something is already where a link must go: a file, a folder, or even a link to the same artifact that aiplam did not
   make for that playbook. The one exception is a link to a file that is skipped on Windows without developer mode
   (see [Windows without developer mode](#windows-without-developer-mode)): what is there is left alone, as nothing is

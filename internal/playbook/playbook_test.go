@@ -1011,3 +1011,140 @@ func TestRevertWantsTheSameLink(t *testing.T) {
 		t.Error("a link to the same place by another name: taken for the link removed")
 	}
 }
+
+// groupAt builds a profile's group with a single target folder, for skills, and the given playbooks.
+func (s *sandbox) groupAt(profile, folder string, playbooks ...config.Playbook) Group {
+	dir, stop, _ := config.TargetDir(s.managed, folder, "")
+	return Group{Profile: profile, Entries: Entries(profile, playbooks, s.managed),
+		Targets: []Target{{Kind: "skills", Folder: folder, Dir: dir, Stop: stop}}}
+}
+
+// TestSamePlaybookInProfilesApart checks that the same playbook can be in two profiles enabled together when their
+// target folders are apart: each profile links it in its own folders, and disabling one leaves the other's links.
+func TestSamePlaybookInProfilesApart(t *testing.T) {
+	s := newSandbox(t)
+	s.skill("x-a")
+	p, q := s.groupAt("p", ".claude/skills", pb("x", nil)), s.groupAt("q", ".agents/skills", pb("x", nil))
+	plan := s.transition(nil, []Group{p, q}, scopeOf(p, q))
+	if c := plan.Conflicts(); len(c) != 0 || actions(plan, Create) != "x-a,x-a" {
+		t.Fatalf("conflicts %+v; creations %q", c, actions(plan, Create))
+	}
+	s.apply(plan)
+	src := filepath.Join(s.pb, "skills", "x-a")
+	for _, link := range []string{".claude/skills/x-a", ".agents/skills/x-a"} {
+		if _, current, err := fsutil.Inspect(s.link(link)); err != nil || !fsutil.SamePath(current, src) {
+			t.Fatalf("%s: %q, %v", link, current, err)
+		}
+	}
+	if plan := s.transition([]Group{p, q}, []Group{p, q}, scopeOf(p, q)); len(plan.Changes()) != 0 ||
+		len(plan.Conflicts()) != 0 {
+		t.Fatalf("not up to date: %+v", plan)
+	}
+	plan = s.transition([]Group{p, q}, []Group{q}, scopeOf(p))
+	if actions(plan, Remove) != "x-a" || len(plan.Conflicts()) != 0 || plan.Changes()[0].Profile != "p" {
+		t.Fatalf("disabling p: %+v", plan)
+	}
+	s.apply(plan)
+	if _, err := os.Lstat(s.link(".claude/skills/x-a")); !os.IsNotExist(err) {
+		t.Fatalf("p's link is still there: %v", err)
+	}
+	if _, err := os.Lstat(s.link(".agents/skills/x-a")); err != nil {
+		t.Fatalf("q's link is gone: %v", err)
+	}
+}
+
+// TestSamePlaybookInProfilesOverlapping checks that the same playbook cannot be in two profiles enabled together whose
+// target folders overlap, however they are spelled: the same folder, one inside the other, through a link (also one
+// leading to a folder that does not exist yet), or in another case on a disk that ignores it.
+func TestSamePlaybookInProfilesOverlapping(t *testing.T) {
+	s := newSandbox(t)
+	s.skill("x-a")
+	if err := os.MkdirAll(s.link(".claude/skills"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p := s.groupAt("p", ".claude/skills", pb("x", nil))
+	refused := func(what string, q Group, p Group) {
+		t.Helper()
+		plan := s.transition(nil, []Group{p, q}, scopeOf(p, q))
+		if c := plan.Conflicts(); len(c) != 1 || c[0].Cause != SamePlaybook || len(plan.Changes()) != 0 {
+			t.Fatalf("%s: conflicts %+v; changes %+v", what, c, plan.Changes())
+		}
+	}
+	refused("same folder", s.groupAt("q", ".claude/skills", pb("x", nil)), p)
+	refused("one inside the other", s.groupAt("q", ".claude", pb("x", nil)), p)
+	refused("the other inside the one", s.groupAt("q", ".claude/skills/deeper", pb("x", nil)), p)
+	if err := symlink(t, ".claude", s.link(".alt")); err != nil {
+		t.Fatal(err)
+	}
+	refused("through a link", s.groupAt("q", ".alt/skills", pb("x", nil)), p)
+	if err := symlink(t, ".future", s.link(".ahead")); err != nil {
+		t.Fatal(err)
+	}
+	refused("through a link to a missing folder", s.groupAt("q", ".ahead/skills", pb("x", nil)),
+		s.groupAt("p", ".future/skills", pb("x", nil)))
+	if ignoresCase(s.managed) {
+		refused("in another case", s.groupAt("q", ".CLAUDE/Skills", pb("x", nil)), p)
+	}
+	// Through a loop of links, where the folder leads cannot be told: no plan.
+	if err := symlink(t, ".loop", s.link(".loop")); err != nil {
+		t.Fatal(err)
+	}
+	loop := s.groupAt("q", ".loop/skills", pb("x", nil))
+	if _, err := Transition(nil, []Group{p, loop}, scopeOf(p, loop)); err == nil ||
+		!strings.Contains(err.Error(), "cannot tell whether target folders") {
+		t.Fatalf("through a loop of links: %v", err)
+	}
+	// Other playbooks in overlapping folders are not concerned.
+	q := s.groupAt("q", ".claude/skills", pb("y", map[string]config.Mapping{"skills": {Folder: "other"}}))
+	if plan := s.transition(nil, []Group{p, q}, scopeOf(p, q)); len(plan.Conflicts()) != 0 {
+		t.Fatalf("other playbook: %+v", plan.Conflicts())
+	}
+}
+
+// TestApplyChecksProfilesStayApart checks that Apply refuses to change anything when the target folders of two
+// profiles holding the same playbook have come to overlap since the plan was made, and undoes its changes when they
+// overlap once the links are made.
+func TestApplyChecksProfilesStayApart(t *testing.T) {
+	s := newSandbox(t)
+	s.skill("x-a")
+	p, q := s.groupAt("p", ".claude/skills", pb("x", nil)), s.groupAt("q", ".other/skills", pb("x", nil))
+	plan := s.transition(nil, []Group{p, q}, scopeOf(p, q))
+	if len(plan.Conflicts()) != 0 {
+		t.Fatalf("conflicts %+v", plan.Conflicts())
+	}
+	if err := os.MkdirAll(s.link(".claude/skills"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := symlink(t, ".claude", s.link(".other")); err != nil {
+		t.Fatal(err)
+	}
+	if err := Apply(plan, nil); err == nil || !strings.Contains(err.Error(), "now overlap") {
+		t.Fatalf("before changing anything: %v", err)
+	}
+	if _, err := os.Lstat(s.link(".claude/skills/x-a")); !os.IsNotExist(err) {
+		t.Fatalf("a link was made: %v", err)
+	}
+
+	// Overlapping only once the links are made (here, changed while they were made).
+	if err := os.Remove(s.link(".other")); err != nil {
+		t.Fatal(err)
+	}
+	plan = s.transition(nil, []Group{p, q}, scopeOf(p, q))
+	made := 0
+	err := Apply(plan, func(Action) {
+		if made++; made == len(plan.Changes()) {
+			if err := os.Rename(s.link(".other"), s.link(".other-was")); err != nil {
+				t.Fatal(err)
+			}
+			if err := symlink(t, ".claude", s.link(".other")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	if err == nil || !strings.Contains(err.Error(), "now overlap") {
+		t.Fatalf("once made: %v", err)
+	}
+	if _, err := os.Lstat(s.link(".claude/skills/x-a")); !os.IsNotExist(err) {
+		t.Fatalf("a link was left: %v", err)
+	}
+}

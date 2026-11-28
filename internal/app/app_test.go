@@ -1606,7 +1606,8 @@ func TestStatusReportsEachConflictOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, errOut := e.mustRun(ExitFailure, "status")
-	if n := strings.Count(errOut, "the same playbook cannot be in two enabled profiles"); n != 1 {
+	const same = "the same playbook can only be in two enabled profiles whose target folders do not overlap"
+	if n := strings.Count(errOut, same); n != 1 {
 		t.Fatalf("reported %d times:\n%s", n, errOut)
 	}
 }
@@ -2250,4 +2251,43 @@ func symlink(t *testing.T, oldname, newname string) error {
 		t.Skip("symbolic links need developer mode or administrator rights on Windows")
 	}
 	return err
+}
+
+// TestSamePlaybookForSeveralAgents checks the same playbook in two enabled profiles whose target folders are apart, one
+// per agent: it is linked for both, status and list find nothing wrong, and each profile's links come and go with it.
+func TestSamePlaybookForSeveralAgents(t *testing.T) {
+	e := newEnv(t)
+	project := e.mkdir(filepath.Join(e.root, "project"))
+	e.app.Cwd = project
+	e.mustRun(ExitOK, "init", ".", "-a", "claude", "-p", "claude")
+	e.mustRun(ExitOK, "profile", "add", "junie", "-a", "junie:standard")
+	e.mustRun(ExitOK, "profile", "enable", "junie")
+	pb := e.playbook("pb", "x-a")
+	e.mustRun(ExitOK, "add", "x", pb, "-p", "claude,junie")
+	claude, junie := filepath.Join(project, ".claude", "skills", "x-a"), filepath.Join(project, ".agents", "skills", "x-a")
+	e.assertLink(claude, filepath.Join(pb, "skills", "x-a"))
+	e.assertLink(junie, filepath.Join(pb, "skills", "x-a"))
+	if out, errOut := e.mustRun(ExitOK, "status"); !contains(out, "Everything is up to date") || errOut != "" {
+		t.Fatalf("status:\n%s%s", out, errOut)
+	}
+	if out, _ := e.mustRun(ExitOK, "list"); strings.Count(out, "x-a  playbook x") != 2 {
+		t.Fatalf("list:\n%s", out)
+	}
+	e.mustRun(ExitOK, "update", "x", "-p", "claude,junie")
+
+	e.mustRun(ExitOK, "profile", "disable", "junie")
+	e.assertMissing(junie)
+	e.assertLink(claude, filepath.Join(pb, "skills", "x-a"))
+	e.mustRun(ExitOK, "profile", "enable", "junie")
+	e.assertLink(junie, filepath.Join(pb, "skills", "x-a"))
+	e.mustRun(ExitOK, "remove", "x", "-p", "claude")
+	e.assertMissing(claude)
+	e.assertLink(junie, filepath.Join(pb, "skills", "x-a"))
+
+	// A third profile whose target folders overlap junie's cannot hold it enabled with junie.
+	e.mustRun(ExitOK, "profile", "add", "codex", "-a", "codex")
+	e.mustRun(ExitOK, "add", "x", pb, "-p", "codex")
+	e.mustFail(ExitFailure, []string{"the same playbook can only be in two enabled profiles whose target folders do " +
+		"not overlap", "nothing was changed"}, "profile", "enable", "codex")
+	e.assertLink(junie, filepath.Join(pb, "skills", "x-a"))
 }

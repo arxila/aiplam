@@ -43,7 +43,8 @@ agent (the template its target folders were taken from, or '` + config.CustomAge
   - only the playbooks of the enabled profiles are linked, so switching scopes is enabling and disabling profiles;
   - several profiles can be enabled at once, combining their scopes; every link belongs to a single playbook of a
     single profile, so profiles enabled together cannot link anything at the same place, nor register the same
-    playbook (same name and playbook folder);
+    playbook (same name and playbook folder) unless their target folders do not overlap (as with profiles for
+    different agents);
   - 'add', 'update' and 'remove' act on the enabled profile (when only one is), or on those given with --profile.
 
 Subcommands:

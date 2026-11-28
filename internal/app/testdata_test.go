@@ -98,8 +98,8 @@ func TestTestdataPlaybooks(t *testing.T) {
 	// replace it.
 	e.mustRun(ExitOK, "profile", "add", "other", "--agent", "standard")
 	e.mustRun(ExitOK, "add", "aiplam-tomato", tomato, "-f", "skills:.", "-p", "other")
-	e.mustFail(ExitFailure, []string{"the same playbook cannot be in two enabled profiles"}, "profile", "enable",
-		"other")
+	e.mustFail(ExitFailure, []string{"the same playbook can only be in two enabled profiles whose target folders do not " +
+		"overlap"}, "profile", "enable", "other")
 	e.mustRun(ExitOK, "profile", "switch", "other")
 	expect(skills, "aiplam-tomato-onboard", "aiplam-tomato-style")
 	e.mustRun(ExitOK, "profile", "switch", "default")

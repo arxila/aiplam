@@ -1162,7 +1162,8 @@ const (
 		"this playbook is in the way too: every link belongs to a single playbook of a single profile)"
 	adviceDuplicate = "give one of the playbooks a format (or name) that does not match the same artifacts, or " +
 		"unregister one of them"
-	adviceSame = "register the playbook in only one of the profiles enabled together"
+	adviceSame = "register the playbook in only one of the profiles enabled together, or give them target folders " +
+		"that do not overlap"
 )
 
 // conflictAdvice says how to resolve the conflicts of a plan, for each kind of conflict it has.
@@ -1207,9 +1208,14 @@ func (a *App) conflictText(c playbook.Action) string {
 	var why string
 	switch c.Cause {
 	case playbook.SamePlaybook:
+		folders := fmt.Sprintf("'%s' is a target folder of both", a.pretty(c.Link))
+		if a.pretty(c.Link) != a.pretty(c.Current) {
+			folders = fmt.Sprintf("'%s' and '%s' are the same folder, or one is inside the other", a.pretty(c.Link),
+				a.pretty(c.Current))
+		}
 		return fmt.Sprintf("playbook %s: the same playbook (name '%s', playbook folder '%s') is registered in %s, and "+
-			"the same playbook cannot be in two enabled profiles", c.Playbook, c.Name, a.pretty(c.Source),
-			strings.Join(c.Others, ", "))
+			"the same playbook can only be in two enabled profiles whose target folders do not overlap (%s)",
+			c.Playbook, c.Name, a.pretty(c.Source), strings.Join(c.Others, ", "), folders)
 	case playbook.OtherLink:
 		why = fmt.Sprintf("'%s' already exists and links to '%s'", a.pretty(c.Link), a.pretty(c.Current))
 	case playbook.Exists:

@@ -273,7 +273,8 @@ Every link belongs to a single playbook of a single profile, so nothing is regis
   - something is already where a link must go, even a link to the same artifact that aiplam did not make for this
     playbook (except where a skipped link to a file would go, as nothing is created there);
   - another playbook, of this profile or of another enabled profile, would link something at the same place;
-  - the same playbook (same name and playbook folder) is registered in another enabled profile.
+  - the same playbook (same name and playbook folder) is registered in another enabled profile whose target
+    folders overlap this one's (the same folder, or one inside the other).
 
 Options:
   -f, --folder KIND:SUBFOLDER[:FORMAT],...   where the artifacts of KIND are: SUBFOLDER of <playbookfolder> ('.' for

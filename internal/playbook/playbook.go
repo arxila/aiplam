@@ -244,7 +244,8 @@ const (
 	// Duplicate: other playbooks (Action.Others) would link an artifact at the same place.
 	Duplicate
 	// SamePlaybook: the same playbook (same name and playbook folder) is registered in other profiles that would be
-	// enabled together (Action.Others).
+	// enabled together (Action.Others), and the target folders of those profiles overlap (Action.Link, one of this
+	// profile's, and Action.Current, one of another's: see overlap).
 	SamePlaybook
 )
 
@@ -283,6 +284,16 @@ type Action struct {
 // Plan is a set of link changes.
 type Plan struct {
 	Actions []Action
+	// apart are the target folders that must not overlap while the plan is applied: those of two profiles of the
+	// state planned that register a playbook in scope (see Apply).
+	apart []apart
+}
+
+// apart is a pair of target folders, of two profiles that register the same playbook, which must not overlap.
+type apart struct {
+	a, b     Target
+	playbook string // the playbook, and the profiles (see Entry.Label)
+	others   string
 }
 
 // Conflicts returns the conflicting actions.
@@ -367,7 +378,8 @@ type want struct {
 //     leaving wants to keep for a playbook arriving, with the same artifact, is kept too);
 //   - every link belongs to exactly one playbook of one profile, so a link that to wants more than once, or that
 //     already exists without belonging to the playbook (whatever it points to), is a conflict, as is the same playbook
-//     in two profiles of to.
+//     in two profiles of to whose target folders overlap (see overlap); with target folders apart, each profile links
+//     it in its own folders.
 func Transition(from, to []Group, scope map[Key]bool) (Plan, error) {
 	var plan Plan
 	type entryKind struct {
@@ -407,8 +419,10 @@ func Transition(from, to []Group, scope map[Key]bool) (Plan, error) {
 		}
 	}
 
-	// The same playbook in two profiles of to: its artifacts are not planned (they would only repeat the conflict), and
-	// the conflict is reported once, even when several of its registrations are in scope.
+	// The same playbook in two profiles of to: allowed when their target folders are apart, as each profile then links
+	// it in folders of its own (which Apply checks again); when they overlap, its artifacts are not planned (they would
+	// only repeat the conflict), and the conflict is reported once, even when several of its registrations are in
+	// scope.
 	samePlaybook := map[Key]bool{}
 	reported := map[Key]bool{}
 	for i, g := range to {
@@ -417,13 +431,32 @@ func Transition(from, to []Group, scope map[Key]bool) (Plan, error) {
 				continue
 			}
 			var others []string
+			var mine, theirs Target
 			for j, o := range to {
 				if j == i {
 					continue
 				}
 				for _, f := range o.Entries {
-					if f.Name == e.Name && fsutil.SamePath(f.Dir, e.Dir) {
+					if f.Name != e.Name || !fsutil.SamePath(f.Dir, e.Dir) {
+						continue
+					}
+					a, b, ok, err := overlap(keys, g.Targets, o.Targets)
+					if err != nil {
+						return plan, fmt.Errorf("playbook %s, also in %s: %w", e.Label(), f.Label(), err)
+					}
+					if ok {
+						if len(others) == 0 {
+							mine, theirs = a, b
+						}
 						others = append(others, f.Label())
+						continue
+					}
+					if j > i || !scope[f.Key()] { // each pair once
+						for _, a := range g.Targets {
+							for _, b := range o.Targets {
+								plan.apart = append(plan.apart, apart{a: a, b: b, playbook: e.Label(), others: f.Label()})
+							}
+						}
 					}
 				}
 			}
@@ -432,7 +465,8 @@ func Transition(from, to []Group, scope map[Key]bool) (Plan, error) {
 				if pair := (Key{Name: e.Name, Dir: e.Dir}); !reported[pair] {
 					reported[pair] = true
 					plan.Actions = append(plan.Actions, Action{Kind: Conflict, Cause: SamePlaybook, Name: e.Name,
-						Playbook: e.Label(), ID: e.ID, Profile: e.Profile, Source: e.Dir, Others: others})
+						Playbook: e.Label(), ID: e.ID, Profile: e.Profile, Source: e.Dir, Others: others,
+						Link: mine.Dir, Current: theirs.Dir})
 				}
 			}
 		}
@@ -584,6 +618,27 @@ func Transition(from, to []Group, scope map[Key]bool) (Plan, error) {
 	return plan, nil
 }
 
+// overlap returns the first target folders of a and of b that overlap: that are the same folder, or one of which lies
+// inside the other, as the system sees them (see places.inside). It fails when that cannot be told.
+func overlap(p *places, a, b []Target) (Target, Target, bool, error) {
+	for _, x := range a {
+		for _, y := range b {
+			in, err := p.inside(x.Dir, y.Dir)
+			if err == nil && !in {
+				in, err = p.inside(y.Dir, x.Dir)
+			}
+			if err != nil {
+				return x, y, false, fmt.Errorf("cannot tell whether target folders '%s' and '%s' overlap: %w", x.Dir,
+					y.Dir, err)
+			}
+			if in {
+				return x, y, true, nil
+			}
+		}
+	}
+	return Target{}, Target{}, false, nil
+}
+
 // places tells links apart by where they are, as the system sees them: two paths to one place have the same key.
 type places struct {
 	resolved map[string]string // target folders, with links resolved
@@ -604,6 +659,30 @@ func newPlaces() *places {
 // folder that exists is spelled as the first path seen to the same folder (so that two spellings of one folder, such
 // as another case on a disk that ignores it, count as one), and what follows it is in lower case when names in that
 // folder are compared ignoring case (see ignoresCase).
+// inside reports whether path is dir, or lies inside it, as the system sees them: whether path (with its links
+// resolved), or one of its parents, is at the same place as dir (see key), however each is spelled, through links, or
+// in another case on a disk that ignores it, existing or not. It fails when either cannot be resolved (a loop of
+// links, a folder it cannot read...), as where it leads is then unknown.
+func (p *places) inside(path, dir string) (bool, error) {
+	resolvedDir, err := fsutil.Resolve(dir)
+	if err != nil {
+		return false, err
+	}
+	resolved, err := fsutil.Resolve(path)
+	if err != nil {
+		return false, err
+	}
+	top := p.key(resolvedDir, "")
+	for q := resolved; ; q = filepath.Dir(q) {
+		if p.key(q, "") == top {
+			return true, nil
+		}
+		if filepath.Dir(q) == q {
+			return false, nil
+		}
+	}
+}
+
 func (p *places) key(dir, name string) string {
 	r, ok := p.resolved[dir]
 	if !ok {
@@ -718,6 +797,13 @@ func Apply(plan Plan, report func(Action)) error {
 	if len(plan.Conflicts()) > 0 {
 		return errors.New("the plan has conflicts")
 	}
+	if len(plan.changes()) == 0 {
+		return nil
+	}
+	// Target folders that must stay apart, checked before changing anything: they may have changed since planning.
+	if err := stillApart(plan.apart); err != nil {
+		return err
+	}
 	var done []Action
 	for _, i := range plan.changes() {
 		a := &plan.Actions[i]
@@ -779,6 +865,31 @@ func Apply(plan Plan, report func(Action)) error {
 				return fmt.Errorf("%w; undoing the changes already made also failed: %v", err, rerr)
 			}
 			return fmt.Errorf("%w; the changes already made were undone", err)
+		}
+	}
+	// And so are the target folders that must stay apart: a link made may have changed where one of them leads.
+	if err := stillApart(plan.apart); err != nil {
+		if rerr := Revert(done); rerr != nil {
+			return fmt.Errorf("%w; undoing the changes already made also failed: %v", err, rerr)
+		}
+		return fmt.Errorf("%w; the changes already made were undone", err)
+	}
+	return nil
+}
+
+// stillApart fails when two target folders that must stay apart (of two profiles that register the same playbook)
+// overlap, as the system sees them now, or when that cannot be told any more.
+func stillApart(pairs []apart) error {
+	keys := newPlaces()
+	for _, pair := range pairs {
+		_, _, ok, err := overlap(keys, []Target{pair.a}, []Target{pair.b})
+		if err != nil {
+			return fmt.Errorf("playbook %s, also in %s: %w", pair.playbook, pair.others, err)
+		}
+		if ok {
+			return fmt.Errorf("playbook %s: target folder '%s' and target folder '%s' of %s now overlap (they are "+
+				"the same folder, or one is inside the other): the same playbook can only be in two enabled profiles "+
+				"whose target folders do not overlap", pair.playbook, pair.a.Dir, pair.b.Dir, pair.others)
 		}
 	}
 	return nil
