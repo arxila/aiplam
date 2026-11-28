@@ -51,29 +51,84 @@ only creates and removes links, and the folders that hold them (see [Clean by de
 
 ## Install
 
-`aiplam` is a single executable with no dependencies (`aiplam`, or `aiplam.exe` on Windows), for Linux, macOS and
-Windows. `git` is optional: without it, playbook versions are shown as `unknown`.
+`aiplam` is a single executable with no dependencies, for macOS, Linux and Windows. `git` is optional: without it,
+playbook versions are shown as `unknown`.
 
-- **macOS and Linux, with [Homebrew](https://brew.sh):** `brew install arxila/tap/aiplam`
-- **Windows, with winget:** `winget install Arxila.aiplam`
+**macOS and Linux**, with [Homebrew](https://brew.sh):
+
+```bash
+brew install arxila/tap/aiplam
+```
+
+**Windows**, from the [releases](https://github.com/arxila/aiplam/releases) (a
+[winget](https://learn.microsoft.com/windows/package-manager/winget/) package is on its way). In PowerShell, this
+downloads the release and puts `aiplam.exe` in `%LOCALAPPDATA%\Programs\aiplam`:
+
+```powershell
+$v = "1.0.0"; $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
+$dir = "$env:LOCALAPPDATA\Programs\aiplam"; $zip = "$env:TEMP\aiplam-$v-windows-$arch.zip"
+Invoke-WebRequest "https://github.com/arxila/aiplam/releases/download/v$v/aiplam-$v-windows-$arch.zip" -OutFile $zip
+Expand-Archive $zip "$env:TEMP\aiplam-$v" -Force; New-Item -ItemType Directory -Force $dir | Out-Null
+Copy-Item "$env:TEMP\aiplam-$v\aiplam-$v-windows-$arch\aiplam.exe" $dir -Force
+```
+
+The first time, add that folder to your `PATH`, then open a new terminal:
+
+```powershell
+$dir = "$env:LOCALAPPDATA\Programs\aiplam"
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$dir", "User")
+```
+
+Check that it works (new terminal):
+
+```bash
+aiplam --version
+```
+
+To upgrade it later: `brew upgrade aiplam`; on Windows, run the first commands again with the new version.
+
+**Important**: On Windows, skills (folders) are linked without any special rights; but subagents, commands and
+rules (all of which are typically files) need developer mode: 
+see [Windows without developer mode](#windows-without-developer-mode).
+
+Other ways to install it:
+
 - **From the [releases](https://github.com/arxila/aiplam/releases):** download the archive for your system, and put
   `aiplam` (or `aiplam.exe`) in your `PATH`. `SHA256SUMS` holds the archives' checksums, signed in `SHA256SUMS.asc`
   (see [Verifying downloads](SECURITY.md#verifying-downloads)). On macOS, the executable is not signed with an Apple
-  certificate, so a copy downloaded with a browser is blocked: allow it with `xattr -d com.apple.quarantine aiplam`.
+  certificate, so a copy downloaded with a browser is blocked: remove the mark from the archive before extracting it,
+  with `xattr -d com.apple.quarantine aiplam-*.tar.gz`.
 - **With Go 1.26 or later:** `go install arxila.io/aiplam/cmd/aiplam@latest` builds it into `$(go env GOPATH)/bin`.
+- **From a clone of this repository:**
 
-To build it from a clone:
+  ```bash
+  make build      # ./aiplam for this machine
+  make dist       # in dist/: aiplam-<version>-<os>-<arch>.tar.gz (.zip for Windows), SHA256SUMS and its signature
+  ```
 
-```bash
-make build      # ./aiplam for this machine
-make dist       # dist/aiplam-<version>-<os>-<arch>.tar.gz (.zip for Windows) per platform, SHA256SUMS and its signature
-```
-
-Signing `SHA256SUMS` needs the Arxila release key: without it, run `make SIGN_KEY= dist` for an unsigned build.
-`make dist` also needs `tar`, `gzip`, `zip`, `unzip` and `python3` (to check the archives' headers), and checks
-that they are there before deleting an earlier build.
+  Signing `SHA256SUMS` needs the Arxila release key: without it, run `make SIGN_KEY= dist` for an unsigned build.
+  `make dist` also needs `tar`, `gzip`, `zip`, `unzip` and `python3` (to check the archives' headers), and checks
+  that they are there before deleting an earlier build.
 
 ## Quick start
+
+To try aiplam without a playbook of your own, use the example playbooks of this repository, in a new folder that
+works as a project (everything stays in `~/aiplam-try`; remove it when done):
+
+```bash
+git clone --depth 1 https://github.com/arxila/aiplam ~/aiplam-try/aiplam      # for its example playbooks
+mkdir ~/aiplam-try/project
+cd ~/aiplam-try/project
+aiplam init . --agent claude                        # make this folder a managed folder, for Claude Code
+aiplam add aiplam-lettuce ../aiplam/testdata/playbooks/aiplam-lettuce-playbook
+aiplam list                                         # its skills, command and rule, linked into .claude
+aiplam status                                       # anything that needs attention
+aiplam remove aiplam-lettuce                        # its links are removed, and the empty folders
+```
+
+[testdata/README.md](testdata/README.md) describes the other example playbooks, and what each one shows.
+
+With a real playbook, for every session of Claude Code (in the home folder):
 
 ```bash
 aiplam init --user --agent claude                   # make ~ a managed folder, with a profile for Claude Code
