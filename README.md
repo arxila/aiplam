@@ -30,6 +30,13 @@ projects.
                                                            └─────────────┘
 ```
 
+Playbooks do not replace the artifacts that each repository brings itself, in its own agent folders: those stay
+where they are, for what is specific to the repository (or to each of its modules). A playbook holds what is shared
+beyond a single repository: across an organization, a team, or a family of related projects kept in separate
+repositories. `aiplam` links its artifacts next to the repository's own, which it never touches, so that agent
+sessions in the repository get both. (In a monorepo, the modules' own artifacts can be linked too: see
+[Monorepos](#monorepos).)
+
 `aiplam` never clones, fetches, pulls or switches a playbook's checkout: choosing versions is the developer's job. It
 only creates and removes links, and the folders that hold them (see [Clean by design](#clean-by-design)).
 
