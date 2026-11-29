@@ -253,7 +253,11 @@ A **target folder** is a folder where aiplam links the artifacts of a kind, and 
 - aiplam only manages the links in it that belong to its playbooks: anything else there (settings, artifacts added by
   hand) is left alone;
 - it is created when the first artifact is linked there, and removed again when unlinking leaves it empty (with its
-  empty parents, such as `.claude`, up to the managed folder).
+  empty parents, such as `.claude`, up to the managed folder);
+- it is a folder of its own: no two target folders of a profile can be the same folder, or one inside the other,
+  however they are written (through links, or in another case on disks that ignore it);
+- a custom profile can have several target folders for a kind, and links each of its artifacts into all of them (see
+  [Several agents at once](#several-agents-at-once)).
 
 ### Supported agents
 
@@ -326,6 +330,28 @@ aiplam update acme --profile claude,junie
 ```
 
 With more than one profile enabled, `add`, `update` and `remove` need `--profile`.
+
+When the agents read the same files, a single custom profile can serve them all instead, with several target folders
+for a kind: each artifact is linked into all of them, and playbooks are registered once. For Claude Code and Junie,
+which read skills, subagents, commands and rules in the same formats:
+
+```bash
+aiplam init . --folder skills:.claude/skills,skills:.agents/skills,subagents:.claude/agents,subagents:.junie/agents \
+  --folder commands:.claude/commands,commands:.junie/commands,rules:.claude/rules,rules:.junie/rules
+aiplam add acme ../acme-ai-playbook                          # linked for both
+```
+
+```yaml
+targets:
+  skills: [.claude/skills, .agents/skills]
+  subagents: [.claude/agents, .junie/agents]
+  commands: [.claude/commands, .junie/commands]
+  rules: [.claude/rules, .junie/rules]
+```
+
+Agents that read another format for a kind (such as Copilot's `*.agent.md` subagents) need a profile of their own, with
+the formats given for its playbooks (see [Formats agents read](#formats-agents-read)). Only custom profiles can have
+several folders for a kind: a profile made from a template keeps that template's folders.
 
 ### Managed folders
 
@@ -712,7 +738,10 @@ Run `aiplam <command> --help` for the full details of each command.
 - creates its `.aiplam` folder, and its first profiles (`default`, or those given with `--profile`), all with the same
   target folders, enabled;
 - `-a`, `--agent A`: take the target folders from an agent template (`claude`, `junie:standard`, ...);
-- `-f`, `--folder K:F,...`: or give them by hand, as `<kind>:<target folder>` (`skills:.agents/skills`);
+- `-f`, `--folder K:F,...`: or give them by hand, as `<kind>:<target folder>` (`skills:.agents/skills`). A kind
+  given more than once gets several target folders, and its artifacts are linked into each
+  (`-f skills:.claude/skills,skills:.agents/skills`: see [Several agents at once](#several-agents-at-once)). No two
+  target folders can be the same folder, or one inside the other, even through a link;
 - when the folder is in a git repository, it notes that the links must be ignored by git (see [Sharing a project's
   configuration](#sharing-a-projects-configuration)).
 
@@ -742,7 +771,8 @@ Profile default (agent claude)
 artifacts:
 
 - `-f`, `--folder K:S[:F],...`: the subfolder `S` and format `F` of kind `K` (defaults: `K` and `<name>-*`). `S` is
-  `.` for the playbook folder itself; `K` must be a kind of every profile given;
+  `.` for the playbook folder itself; `K` must be a kind of every profile given. When `K` has several target folders,
+  its artifacts are linked into all of them;
 - `-p`, `--profile P,...`: the profiles to register it in.
 
 **`aiplam update [<selector>]`** links a playbook's new artifacts and unlinks those that no longer exist, in each
@@ -819,7 +849,8 @@ enabled profiles while each keeps its own links.
 
 Paths in the profile files:
 
-- target folders are relative to the managed folder;
+- target folders are relative to the managed folder: one for each kind, or, in a custom profile, a list of them
+  (`skills: [.claude/skills, .agents/skills]`);
 - playbook folders are relative to the managed folder too (`../playbooks/x` is fine);
 - each mapping's folder is relative to the playbook folder. Only the mappings given with `--folder` are stored: other
   kinds use the subfolder named like the kind, and the format `<name>-*`.

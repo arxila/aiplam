@@ -700,7 +700,26 @@ func (a *App) newProfileState(prof *config.Profile, enabled bool) (*profileState
 		}
 		s.targets = append(s.targets, playbook.Target{Kind: t.Kind, Folder: t.Folder, Dir: dir, Stop: stop})
 	}
+	if err := a.checkTargetsApart(s); err != nil {
+		return nil, err
+	}
 	return s, nil
+}
+
+// checkTargetsApart fails when two target folders of a profile are the same folder, or one lies inside the other, once
+// links are resolved (CheckTargets compares them as written), or when that cannot be told: every link goes to one of
+// them, for one kind.
+func (a *App) checkTargetsApart(s *profileState) error {
+	x, y, ok, err := playbook.Overlapping(s.targets)
+	if err != nil {
+		return fmt.Errorf("profile '%s': %w", s.name, err)
+	}
+	if ok {
+		return fmt.Errorf("profile '%s': target folders '%s' (%s) and '%s' (%s) are the same folder, or one is inside "+
+			"the other, once links are resolved ('%s' and '%s'): every target folder must be a folder of its own",
+			s.name, x.Folder, x.Kind, y.Folder, y.Kind, a.pretty(x.Dir), a.pretty(y.Dir))
+	}
+	return nil
 }
 
 // checkNewTargets fails when a target folder of a profile being created leads where target folders must not, once
@@ -725,6 +744,9 @@ func (a *App) checkNewTargets(profile string, targets config.Targets) error {
 		if dir, stop, err := config.TargetDir(a.Managed, t.Folder, a.AppData); err == nil {
 			s.targets = append(s.targets, playbook.Target{Kind: t.Kind, Folder: t.Folder, Dir: dir, Stop: stop})
 		}
+	}
+	if err := a.checkTargetsApart(s); err != nil {
+		return err
 	}
 	return a.checkTargetFolders(s)
 }
@@ -1009,8 +1031,8 @@ func (a *App) templateCheck(s *profileState) {
 // targetList describes a profile's targets, one per line, indented.
 func targetList(targets config.Targets) string {
 	var b strings.Builder
-	for _, t := range targets {
-		fmt.Fprintf(&b, "  %s: %s\n", t.Kind, t.Folder)
+	for _, kind := range targets.Kinds() {
+		fmt.Fprintf(&b, "  %s: %s\n", kind, strings.Join(targets.Folders(kind), ", "))
 	}
 	return b.String()
 }

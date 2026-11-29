@@ -205,17 +205,19 @@ func TestMatchFormat(t *testing.T) {
 
 func TestCheckTargets(t *testing.T) {
 	errs := CheckTargets(Targets{{"skills", ".claude/skills"}, {"skills", ".x"}, {"a", ".claude/skills"},
-		{"b", ".claude"}, {"bad:kind", "y"}, {"c", "../z"}}, false)
-	want := []string{"kind 'skills' has more than one target folder", "same target folder",
-		"one inside the other", "invalid kind 'bad:kind'", "cannot contain '..'"}
+		{"b", ".claude"}, {"bad:kind", "y"}, {"c", "../z"}, {"skills", "./.x"}, {"skills", ".x/deeper"}}, false)
+	want := []string{"same target folder", "one inside the other", "invalid kind 'bad:kind'", "cannot contain '..'",
+		"kind 'skills' has target folder '.x' twice", "the target folders '.x' and '.x/deeper' of kind 'skills' are " +
+			"one inside the other"}
 	text := fmt.Sprint(errs)
 	for _, w := range want {
 		if !strings.Contains(text, w) {
 			t.Errorf("missing %q in %s", w, text)
 		}
 	}
-	// ".claude" and ".claude-x" are not one inside the other.
-	if errs := CheckTargets(Targets{{"a", ".claude"}, {"b", ".claude-x"}}, false); len(errs) > 0 {
+	// ".claude" and ".claude-x" are not one inside the other; several folders for a kind are fine (in a custom
+	// profile: see TestProfileTargetLists).
+	if errs := CheckTargets(Targets{{"a", ".claude"}, {"b", ".claude-x"}, {"a", ".agents"}}, false); len(errs) > 0 {
 		t.Errorf("unexpected errors: %v", errs)
 	}
 	for kind, ok := range map[string]bool{"skills": true, "my-prompts": true, "": false, ".x": false, "a b": false,
@@ -270,7 +272,8 @@ func TestProfileFiles(t *testing.T) {
 
 	// Unknown fields and targets that are not a mapping are rejected.
 	for _, content := range []string{"name: default\nfoo: 1\n", "name: default\ntargets: [a, b]\n",
-		"name: default\ntargets:\n  skills: [a]\n"} {
+		"name: default\ntargets:\n  skills: [[a]]\n", "name: default\ntargets:\n  skills: {a: b}\n",
+		"name: default\ntargets:\n  skills: []\n", "name: default\ntargets:\n  skills: [a, ~]\n"} {
 		if err := os.WriteFile(ProfileFile(managed, "default"), []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}
@@ -634,5 +637,44 @@ func TestCheckWritableBesideFolderNamedLikeConfiguration(t *testing.T) {
 	}
 	if err := CheckWritable(managed, ProfileFile(managed, "p")); err != nil {
 		t.Errorf("refused: %v", err)
+	}
+}
+
+// TestProfileTargetLists checks target folders given as lists: written and read back in order, each kind once, and
+// only allowed in custom profiles.
+func TestProfileTargetLists(t *testing.T) {
+	managed := fsutil.Canonical(t.TempDir())
+	prof := &Profile{Name: "default", Agent: CustomAgent, Targets: Targets{{"skills", ".claude/skills"},
+		{"rules", ".claude/rules"}, {"skills", ".agents/skills"}}}
+	if err := SaveProfile(managed, prof); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(ProfileFile(managed, "default"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "targets:\n  skills: [.claude/skills, .agents/skills]\n  rules: .claude/rules\n") {
+		t.Fatalf("unexpected file:\n%s", data)
+	}
+	got, err := LoadProfile(managed, "default")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !got.Targets.Same(prof.Targets) || strings.Join(got.Targets.Kinds(), ",") != "skills,rules" ||
+		strings.Join(got.Targets.Folders("skills"), ",") != ".claude/skills,.agents/skills" {
+		t.Fatalf("read back: %+v", got.Targets)
+	}
+	if errs := got.Validate(managed, "default", false); len(errs) > 0 {
+		t.Fatalf("custom profile: %v", errs)
+	}
+	got.Agent = "claude"
+	if errs := got.Validate(managed, "default", false); len(errs) != 1 ||
+		!strings.Contains(errs[0].Error(), "kind 'skills' has several target folders, which only a custom profile can "+
+			"have") {
+		t.Fatalf("template profile: %v", errs)
+	}
+	if prof.Targets.Same(Targets{{"skills", ".claude/skills"}, {"rules", ".claude/rules"}, {"skills", ".x"}}) ||
+		prof.Targets.Same(Targets{{"skills", ".claude/skills"}, {"rules", ".claude/rules"}}) {
+		t.Fatal("Same: different targets taken for the same")
 	}
 }

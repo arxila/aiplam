@@ -917,20 +917,32 @@ func TestNewTargetFoldersCheckedOnDisk(t *testing.T) {
 
 // TestLinkMadeRedirectsAnotherTarget checks that a link made by a command cannot lead a later link of the same command
 // outside the managed folder: here, the rules target folder is a link into the skills one, where a skill's link (to
-// a folder of the playbook) is made first.
+// a folder of the playbook) is made first. In one profile, such target folders are refused when the profile is made,
+// as one lies inside the other once links are resolved; in two profiles enabled together (which can share target
+// folders), the links made are checked again.
 func TestLinkMadeRedirectsAnotherTarget(t *testing.T) {
 	e := newEnv(t)
 	project := e.mkdir(filepath.Join(e.root, "project"))
 	if err := symlink(t, filepath.Join("a", "x-dir", "sub"), filepath.Join(project, "b")); err != nil {
 		t.Fatal(err)
 	}
-	e.mustRun(ExitOK, "init", project, "-f", "skills:a,rules:b")
+	e.mustFail(ExitFailure, []string{"target folders 'a' (skills) and 'b' (rules) are the same folder, or one is " +
+		"inside the other, once links are resolved"}, "init", project, "-f", "skills:a,rules:b")
+	if config.ProfileExists(project, "default") {
+		t.Fatal("the profile was created")
+	}
+
+	e.mustRun(ExitOK, "init", project, "-f", "skills:a", "-p", "one")
 	e.app.Cwd = project
+	e.mustRun(ExitOK, "profile", "add", "two", "-f", "rules:b")
+	e.mustRun(ExitOK, "profile", "disable", "one")
 	pb := e.playbook("pb", "x-dir")
 	e.mkdir(filepath.Join(pb, "skills", "x-dir", "sub"))
-	e.file("pb/rules/x-r.md")
-	e.mustFail(ExitFailure, []string{"now leads outside", "undone"}, "add", "x", pb)
-	e.assertMissing(filepath.Join(pb, "skills", "x-dir", "sub", "x-r.md"))
+	e.file("pb/rules/y-r.md")
+	e.mustRun(ExitOK, "add", "x", pb, "-p", "one")
+	e.mustRun(ExitOK, "add", "y", pb, "-p", "two")
+	e.mustFail(ExitFailure, []string{"now leads outside", "undone"}, "profile", "enable", "one,two")
+	e.assertMissing(filepath.Join(pb, "skills", "x-dir", "sub", "y-r.md"))
 	e.assertMissing(filepath.Join(project, "a", "x-dir"))
 }
 
@@ -2290,4 +2302,120 @@ func TestSamePlaybookForSeveralAgents(t *testing.T) {
 	e.mustFail(ExitFailure, []string{"the same playbook can only be in two enabled profiles whose target folders do " +
 		"not overlap", "nothing was changed"}, "profile", "enable", "codex")
 	e.assertLink(junie, filepath.Join(pb, "skills", "x-a"))
+}
+
+// TestTargetFolderLists checks a custom profile with several target folders for a kind: each artifact is linked into
+// all of them, git warnings name the links of each, and unlinking removes them all, with the folders left empty.
+func TestTargetFolderLists(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	e := newEnv(t)
+	project := e.mkdir(filepath.Join(e.root, "project"))
+	e.git(project, "init", "-q")
+	e.app.Cwd = project
+	e.mustRun(ExitOK, "init", ".", "-f", "skills:.claude/skills,skills:.agents/skills", "-f",
+		"rules:.claude/rules,rules:.junie/rules")
+	data, err := os.ReadFile(config.ProfileFile(project, "default"))
+	if err != nil || !strings.Contains(string(data), "skills: [.claude/skills, .agents/skills]\n") {
+		t.Fatalf("profile file: %v\n%s", err, data)
+	}
+	pb := e.playbook("pb", "x-a", "x-b")
+	e.file("pb/rules/x-r.md")
+	_, errOut := e.mustRun(ExitOK, "add", "x", pb)
+	links := map[string]string{
+		".claude/skills/x-a": "skills/x-a", ".agents/skills/x-a": "skills/x-a",
+		".claude/skills/x-b": "skills/x-b", ".agents/skills/x-b": "skills/x-b",
+		".claude/rules/x-r.md": "rules/x-r.md", ".junie/rules/x-r.md": "rules/x-r.md",
+	}
+	for link, src := range links {
+		e.assertLink(filepath.Join(project, link), filepath.Join(pb, src))
+	}
+	for _, line := range []string{"/.claude/skills/x-*", "/.agents/skills/x-*", "/.claude/rules/x-*",
+		"/.junie/rules/x-*"} {
+		if !contains(errOut, line) {
+			t.Fatalf("missing git line %s:\n%s", line, errOut)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(project, ".gitignore"), []byte("/.claude/\n/.agents/\n/.junie/\n"),
+		0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, errOut := e.mustRun(ExitOK, "status"); !contains(out, "Everything is up to date") || errOut != "" {
+		t.Fatalf("status:\n%s%s", out, errOut)
+	}
+	if out, _ := e.mustRun(ExitOK, "list"); strings.Count(out, "x-a  playbook x") != 2 {
+		t.Fatalf("list:\n%s", out)
+	}
+
+	if err := os.RemoveAll(filepath.Join(pb, "skills", "x-b")); err != nil {
+		t.Fatal(err)
+	}
+	e.mustRun(ExitOK, "update", "x")
+	e.assertMissing(filepath.Join(project, ".claude", "skills", "x-b"))
+	e.assertMissing(filepath.Join(project, ".agents", "skills", "x-b"))
+	e.assertLink(filepath.Join(project, ".agents", "skills", "x-a"), filepath.Join(pb, "skills", "x-a"))
+	e.mustRun(ExitOK, "remove", "x")
+	for _, dir := range []string{".claude", ".agents", ".junie"} {
+		e.assertMissing(filepath.Join(project, dir))
+	}
+}
+
+// TestTargetFolderListsApart checks that the target folders of a profile, however many a kind has, are folders of
+// their own once links are resolved: a link to another target folder, into one, to one that does not exist yet, or a
+// name in another case on a disk that ignores it, is refused when the profile is made and when it is loaded, as are
+// folders leading outside the managed folder or into .aiplam. Only custom profiles can have several folders for a kind.
+func TestTargetFolderListsApart(t *testing.T) {
+	e := newEnv(t)
+	project := e.mkdir(filepath.Join(e.root, "project"))
+	refused := func(link, target string, msgs []string, folders string) {
+		t.Helper()
+		path := filepath.Join(project, link)
+		if err := symlink(t, target, path); err != nil {
+			t.Fatal(err)
+		}
+		e.mustFail(ExitFailure, msgs, "init", project, "-f", folders)
+		if config.ProfileExists(project, "default") {
+			t.Fatalf("%s -> %s: the profile was created", link, target)
+		}
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+	apart := []string{"target folders 'a' (skills) and 'b' (skills) are the same folder, or one is inside the other, " +
+		"once links are resolved"}
+	refused("b", "a", apart, "skills:a,skills:b")                       // a link to a folder that does not exist yet
+	refused("b", filepath.Join("a", "sub"), apart, "skills:a,skills:b") // into one
+	e.mkdir(filepath.Join(project, "a"))
+	refused("b", "a", apart, "skills:a,skills:b") // a link to another
+	refused("b", filepath.Join("..", "outside"), []string{"leads outside"}, "skills:a,skills:b")
+	refused("b", filepath.Join(".aiplam", "x"), []string{"lies inside .aiplam"}, "skills:a,skills:b")
+	if folds := filepath.Join(e.root, "CaseProbe"); os.WriteFile(folds, nil, 0o644) == nil {
+		if _, err := os.Stat(filepath.Join(e.root, "caseprobe")); err == nil {
+			e.mustFail(ExitFailure, []string{"target folders 'a' (skills) and 'A/x' (skills) are the same folder, or " +
+				"one is inside the other"}, "init", project, "-f", "skills:a,skills:A/x")
+		}
+	}
+
+	// Loaded from a file edited by hand.
+	e.mustRun(ExitOK, "init", project, "-f", "skills:a,skills:c")
+	e.app.Cwd = project
+	e.mustRun(ExitOK, "status")
+	if err := symlink(t, "a", filepath.Join(project, "c")); err != nil {
+		t.Fatal(err)
+	}
+	e.mustFail(ExitFailure, []string{"target folders 'a' (skills) and 'c' (skills) are the same folder"}, "status")
+	if err := os.Remove(filepath.Join(project, "c")); err != nil {
+		t.Fatal(err)
+	}
+	if err := symlink(t, filepath.Join("..", "outside"), filepath.Join(project, "c")); err != nil {
+		t.Fatal(err)
+	}
+	e.mustFail(ExitFailure, []string{"'c'", "leads outside"}, "status")
+	if err := os.Remove(filepath.Join(project, "c")); err != nil {
+		t.Fatal(err)
+	}
+	e.writeProfile(project, "default", "name: default\nagent: claude\ntargets:\n  skills: [a, c]\nplaybooks: []\n")
+	e.mustFail(ExitFailure, []string{"kind 'skills' has several target folders, which only a custom profile can have"},
+		"status")
 }

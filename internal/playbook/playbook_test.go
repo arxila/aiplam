@@ -1148,3 +1148,66 @@ func TestApplyChecksProfilesStayApart(t *testing.T) {
 		t.Fatalf("a link was left: %v", err)
 	}
 }
+
+// TestSeveralFoldersForAKind checks a kind with several target folders: each artifact is linked into all of them;
+// folders that overlap, as the system sees them, are refused; and Apply checks again that they are still apart.
+func TestSeveralFoldersForAKind(t *testing.T) {
+	s := newSandbox(t)
+	s.skill("x-a")
+	group := func(folders ...string) Group {
+		g := Group{Profile: "p", Entries: Entries("p", []config.Playbook{pb("x", nil)}, s.managed)}
+		for _, f := range folders {
+			dir, stop, _ := config.TargetDir(s.managed, f, "")
+			g.Targets = append(g.Targets, Target{Kind: "skills", Folder: f, Dir: dir, Stop: stop})
+		}
+		return g
+	}
+	g := group(".claude/skills", ".agents/skills")
+	plan := s.transition(nil, []Group{g}, scopeOf(g))
+	if len(plan.Conflicts()) != 0 || actions(plan, Create) != "x-a,x-a" {
+		t.Fatalf("conflicts %+v; creations %q", plan.Conflicts(), actions(plan, Create))
+	}
+
+	// Come to overlap since the plan was made: nothing is changed.
+	if err := os.MkdirAll(s.link(".claude/skills"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := symlink(t, ".claude", s.link(".agents")); err != nil {
+		t.Fatal(err)
+	}
+	if err := Apply(plan, nil); err == nil || !strings.Contains(err.Error(), "profile 'p': target folders") ||
+		!strings.Contains(err.Error(), "now overlap") {
+		t.Fatalf("before changing anything: %v", err)
+	}
+	if _, err := os.Lstat(s.link(".claude/skills/x-a")); !os.IsNotExist(err) {
+		t.Fatalf("a link was made: %v", err)
+	}
+	// Overlapping when planning: no plan.
+	if _, err := Transition(nil, []Group{g}, scopeOf(g)); err == nil ||
+		!strings.Contains(err.Error(), "are the same folder, or one is inside the other") {
+		t.Fatalf("planning: %v", err)
+	}
+
+	// Overlapping once the links are made (here, changed while they were made): undone.
+	if err := os.Remove(s.link(".agents")); err != nil {
+		t.Fatal(err)
+	}
+	plan = s.transition(nil, []Group{g}, scopeOf(g))
+	made := 0
+	err := Apply(plan, func(Action) {
+		if made++; made == len(plan.Changes()) {
+			if err := os.Rename(s.link(".agents"), s.link(".agents-was")); err != nil {
+				t.Fatal(err)
+			}
+			if err := symlink(t, ".claude", s.link(".agents")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	if err == nil || !strings.Contains(err.Error(), "now overlap") {
+		t.Fatalf("once made: %v", err)
+	}
+	if _, err := os.Lstat(s.link(".claude/skills/x-a")); !os.IsNotExist(err) {
+		t.Fatalf("a link was left: %v", err)
+	}
+}

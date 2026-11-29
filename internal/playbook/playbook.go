@@ -28,6 +28,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -284,16 +285,17 @@ type Action struct {
 // Plan is a set of link changes.
 type Plan struct {
 	Actions []Action
-	// apart are the target folders that must not overlap while the plan is applied: those of two profiles of the
-	// state planned that register a playbook in scope (see Apply).
+	// apart are the target folders that must not overlap while the plan is applied: those of each profile of the
+	// state planned with a playbook in scope, and those of two such profiles that register the same playbook (see
+	// Apply).
 	apart []apart
 }
 
-// apart is a pair of target folders, of two profiles that register the same playbook, which must not overlap.
+// apart is a pair of target folders that must not overlap: of one profile, or of two profiles that register the same
+// playbook; whose describes them, for errors.
 type apart struct {
-	a, b     Target
-	playbook string // the playbook, and the profiles (see Entry.Label)
-	others   string
+	a, b  Target
+	whose string
 }
 
 // Conflicts returns the conflicting actions.
@@ -419,6 +421,26 @@ func Transition(from, to []Group, scope map[Key]bool) (Plan, error) {
 		}
 	}
 
+	// The target folders of each profile of to with a playbook in scope, which must not overlap (which loading the
+	// profile checks too): every link is made in one of them, for one kind.
+	for _, g := range to {
+		if !slices.ContainsFunc(g.Entries, func(e Entry) bool { return scope[e.Key()] }) {
+			continue
+		}
+		if a, b, ok, err := Overlapping(g.Targets); err != nil || ok {
+			if err == nil {
+				err = fmt.Errorf("target folders '%s' and '%s' are the same folder, or one is inside the other", a.Dir,
+					b.Dir)
+			}
+			return plan, fmt.Errorf("profile '%s': %w", g.Profile, err)
+		}
+		for i, a := range g.Targets {
+			for _, b := range g.Targets[i+1:] {
+				plan.apart = append(plan.apart, apart{a: a, b: b, whose: fmt.Sprintf("profile '%s'", g.Profile)})
+			}
+		}
+	}
+
 	// The same playbook in two profiles of to: allowed when their target folders are apart, as each profile then links
 	// it in folders of its own (which Apply checks again); when they overlap, its artifacts are not planned (they would
 	// only repeat the conflict), and the conflict is reported once, even when several of its registrations are in
@@ -454,7 +476,8 @@ func Transition(from, to []Group, scope map[Key]bool) (Plan, error) {
 					if j > i || !scope[f.Key()] { // each pair once
 						for _, a := range g.Targets {
 							for _, b := range o.Targets {
-								plan.apart = append(plan.apart, apart{a: a, b: b, playbook: e.Label(), others: f.Label()})
+								plan.apart = append(plan.apart, apart{a: a, b: b,
+									whose: fmt.Sprintf("playbook %s, also in %s", e.Label(), f.Label())})
 							}
 						}
 					}
@@ -616,6 +639,20 @@ func Transition(from, to []Group, scope map[Key]bool) (Plan, error) {
 		}
 	}
 	return plan, nil
+}
+
+// Overlapping returns the first two of targets that overlap: that are the same folder, or one of which lies inside
+// the other, as the system sees them (see places.inside). It fails when that cannot be told.
+func Overlapping(targets []Target) (Target, Target, bool, error) {
+	keys := newPlaces()
+	for i := range targets {
+		for j := i + 1; j < len(targets); j++ {
+			if a, b, ok, err := overlap(keys, targets[i:i+1], targets[j:j+1]); err != nil || ok {
+				return a, b, ok, err
+			}
+		}
+	}
+	return Target{}, Target{}, false, nil
 }
 
 // overlap returns the first target folders of a and of b that overlap: that are the same folder, or one of which lies
@@ -877,19 +914,18 @@ func Apply(plan Plan, report func(Action)) error {
 	return nil
 }
 
-// stillApart fails when two target folders that must stay apart (of two profiles that register the same playbook)
-// overlap, as the system sees them now, or when that cannot be told any more.
+// stillApart fails when two target folders that must stay apart (of one profile, or of two profiles that register the
+// same playbook) overlap, as the system sees them now, or when that cannot be told any more.
 func stillApart(pairs []apart) error {
 	keys := newPlaces()
 	for _, pair := range pairs {
 		_, _, ok, err := overlap(keys, []Target{pair.a}, []Target{pair.b})
 		if err != nil {
-			return fmt.Errorf("playbook %s, also in %s: %w", pair.playbook, pair.others, err)
+			return fmt.Errorf("%s: %w", pair.whose, err)
 		}
 		if ok {
-			return fmt.Errorf("playbook %s: target folder '%s' and target folder '%s' of %s now overlap (they are "+
-				"the same folder, or one is inside the other): the same playbook can only be in two enabled profiles "+
-				"whose target folders do not overlap", pair.playbook, pair.a.Dir, pair.b.Dir, pair.others)
+			return fmt.Errorf("%s: target folders '%s' and '%s' now overlap (they are the same folder, or one is "+
+				"inside the other), and links must go to separate folders", pair.whose, pair.a.Dir, pair.b.Dir)
 		}
 	}
 	return nil

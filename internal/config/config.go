@@ -36,6 +36,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -82,46 +83,73 @@ type Profile struct {
 	Playbooks []Playbook `yaml:"playbooks"`
 }
 
-// Target is the folder where a profile links the artifacts of a kind.
+// Target is a folder where a profile links the artifacts of a kind (a custom profile can have several for a kind).
 type Target struct {
 	Kind string
 	// Folder is relative to the managed folder, in slash form; in the user managed folder, it can start with AppData.
 	Folder string
 }
 
-// Targets are a profile's targets, in the order of its file. In the file, they are a mapping from kinds to folders.
+// Targets are a profile's targets, in the order of its file. In the file, they are a mapping from kinds to folders: a
+// folder, or a list of folders (only in custom profiles), for each kind.
 type Targets []Target
 
-// MarshalYAML writes the targets as a mapping, in order.
+// MarshalYAML writes the targets as a mapping, in order: each kind once, with its folder, or the list of its folders
+// when it has several.
 func (t Targets) MarshalYAML() (any, error) {
 	node := &yaml.Node{Kind: yaml.MappingNode}
-	for _, tt := range t {
-		node.Content = append(node.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: tt.Kind},
-			&yaml.Node{Kind: yaml.ScalarNode, Value: tt.Folder})
+	for _, kind := range t.Kinds() {
+		folders := t.Folders(kind)
+		value := &yaml.Node{Kind: yaml.ScalarNode, Value: folders[0]}
+		if len(folders) > 1 {
+			value = &yaml.Node{Kind: yaml.SequenceNode, Style: yaml.FlowStyle}
+			for _, f := range folders {
+				value.Content = append(value.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: f})
+			}
+		}
+		node.Content = append(node.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: kind}, value)
 	}
 	return node, nil
 }
 
-// UnmarshalYAML reads the targets from a mapping of kinds to folders, keeping their order.
+// UnmarshalYAML reads the targets from a mapping of kinds to folders (a folder, or a list of folders), keeping their
+// order.
 func (t *Targets) UnmarshalYAML(node *yaml.Node) error {
+	const what = "targets must be a mapping from artifact kinds to target folders (a folder, or a list of folders)"
 	if node.Kind != yaml.MappingNode {
-		return fmt.Errorf("line %d: targets must be a mapping from artifact kinds to target folders", node.Line)
+		return fmt.Errorf("line %d: %s", node.Line, what)
 	}
 	*t = nil
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		k, v := node.Content[i], node.Content[i+1]
-		if k.Kind != yaml.ScalarNode || v.Kind != yaml.ScalarNode {
-			return fmt.Errorf("line %d: targets must be a mapping from artifact kinds to target folders", k.Line)
+		if k.Kind != yaml.ScalarNode {
+			return fmt.Errorf("line %d: %s", k.Line, what)
 		}
-		if v.Tag == "!!null" { // 'kind:', 'kind: null' or 'kind: ~': not a folder named "null"
-			return fmt.Errorf("line %d: kind '%s' has no target folder", k.Line, k.Value)
+		values := []*yaml.Node{v}
+		switch v.Kind {
+		case yaml.ScalarNode:
+		case yaml.SequenceNode:
+			if len(v.Content) == 0 {
+				return fmt.Errorf("line %d: kind '%s' has no target folder", k.Line, k.Value)
+			}
+			values = v.Content
+		default:
+			return fmt.Errorf("line %d: %s", k.Line, what)
 		}
-		*t = append(*t, Target{Kind: k.Value, Folder: v.Value})
+		for _, f := range values {
+			if f.Kind != yaml.ScalarNode {
+				return fmt.Errorf("line %d: %s", f.Line, what)
+			}
+			if f.Tag == "!!null" { // 'kind:', 'kind: null' or 'kind: ~': not a folder named "null"
+				return fmt.Errorf("line %d: kind '%s' has no target folder", f.Line, k.Value)
+			}
+			*t = append(*t, Target{Kind: k.Value, Folder: f.Value})
+		}
 	}
 	return nil
 }
 
-// Folder returns the target folder of kind.
+// Folder returns the (first) target folder of kind.
 func (t Targets) Folder(kind string) (string, bool) {
 	for _, tt := range t {
 		if tt.Kind == kind {
@@ -131,11 +159,35 @@ func (t Targets) Folder(kind string) (string, bool) {
 	return "", false
 }
 
-// Kinds returns the kinds of the targets, in order.
+// Folders returns the target folders of kind, in order.
+func (t Targets) Folders(kind string) []string {
+	var folders []string
+	for _, tt := range t {
+		if tt.Kind == kind {
+			folders = append(folders, tt.Folder)
+		}
+	}
+	return folders
+}
+
+// Kinds returns the kinds of the targets, each once, in order.
 func (t Targets) Kinds() []string {
-	kinds := make([]string, len(t))
-	for i, tt := range t {
-		kinds[i] = tt.Kind
+	var kinds []string
+	for _, tt := range t {
+		if !slices.Contains(kinds, tt.Kind) {
+			kinds = append(kinds, tt.Kind)
+		}
+	}
+	return kinds
+}
+
+// Several returns the kinds that have more than one target folder, in order.
+func (t Targets) Several() []string {
+	var kinds []string
+	for _, kind := range t.Kinds() {
+		if len(t.Folders(kind)) > 1 {
+			kinds = append(kinds, kind)
+		}
 	}
 	return kinds
 }
@@ -146,7 +198,12 @@ func (t Targets) Same(o Targets) bool {
 		return false
 	}
 	for _, tt := range t {
-		if f, ok := o.Folder(tt.Kind); !ok || f != tt.Folder {
+		if !slices.Contains(o.Folders(tt.Kind), tt.Folder) {
+			return false
+		}
+	}
+	for _, oo := range o {
+		if !slices.Contains(t.Folders(oo.Kind), oo.Folder) {
 			return false
 		}
 	}
@@ -791,7 +848,9 @@ func ValidFolder(folder string) bool {
 }
 
 // CheckTargets checks a profile's targets (user is set for the user managed folder) and returns every problem found:
-// invalid kinds or folders, kinds given twice, and folders that are the same as, or inside, another.
+// invalid kinds or folders, and folders that are the same as, or inside, another, whether of the same kind (which can
+// have several, in a custom profile: see Profile.Validate) or not. They are compared as written: links are resolved
+// where the managed folder is known (see the app's checks).
 func CheckTargets(targets Targets, user bool) []error {
 	var errs []error
 	add := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
@@ -809,11 +868,14 @@ func CheckTargets(targets Targets, user bool) []error {
 		clean[i] = c
 		for j := 0; j < i; j++ {
 			switch {
-			case targets[j].Kind == t.Kind:
-				add("kind '%s' has more than one target folder", t.Kind)
 			case clean[j] == "":
+			case clean[j] == c && targets[j].Kind == t.Kind:
+				add("kind '%s' has target folder '%s' twice", t.Kind, c)
 			case clean[j] == c:
 				add("kinds '%s' and '%s' have the same target folder '%s'", targets[j].Kind, t.Kind, c)
+			case (strings.HasPrefix(c+"/", clean[j]+"/") || strings.HasPrefix(clean[j]+"/", c+"/")) &&
+				targets[j].Kind == t.Kind:
+				add("the target folders '%s' and '%s' of kind '%s' are one inside the other", clean[j], c, t.Kind)
 			case strings.HasPrefix(c+"/", clean[j]+"/") || strings.HasPrefix(clean[j]+"/", c+"/"):
 				add("the target folders of kinds '%s' and '%s' ('%s' and '%s') are one inside the other",
 					targets[j].Kind, t.Kind, clean[j], c)
@@ -843,6 +905,10 @@ func (s *Profile) Validate(managed, profile string, user bool) []error {
 	}
 	for _, err := range CheckTargets(s.Targets, user) {
 		add("targets: %s", err)
+	}
+	if several := s.Targets.Several(); len(several) > 0 && s.Agent != CustomAgent {
+		add("targets: kind '%s' has several target folders, which only a custom profile can have (agent '%s'); set "+
+			"its agent to '%s'", several[0], s.Agent, CustomAgent)
 	}
 	for i, p := range s.Playbooks {
 		label := fmt.Sprintf("playbooks[%d]", i)
