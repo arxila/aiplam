@@ -2307,12 +2307,13 @@ func TestSamePlaybookForSeveralAgents(t *testing.T) {
 // TestTargetFolderLists checks a custom profile with several target folders for a kind: each artifact is linked into
 // all of them, git warnings name the links of each, and unlinking removes them all, with the folders left empty.
 func TestTargetFolderLists(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git is not installed")
-	}
+	_, err := exec.LookPath("git")
+	git := err == nil // without git, the rest is checked all the same
 	e := newEnv(t)
 	project := e.mkdir(filepath.Join(e.root, "project"))
-	e.git(project, "init", "-q")
+	if git {
+		e.git(project, "init", "-q")
+	}
 	e.app.Cwd = project
 	e.mustRun(ExitOK, "init", ".", "-f", "skills:.claude/skills,skills:.agents/skills", "-f",
 		"rules:.claude/rules,rules:.junie/rules")
@@ -2333,7 +2334,7 @@ func TestTargetFolderLists(t *testing.T) {
 	}
 	for _, line := range []string{"/.claude/skills/x-*", "/.agents/skills/x-*", "/.claude/rules/x-*",
 		"/.junie/rules/x-*"} {
-		if !contains(errOut, line) {
+		if git && !contains(errOut, line) {
 			t.Fatalf("missing git line %s:\n%s", line, errOut)
 		}
 	}
@@ -2390,6 +2391,30 @@ func TestTargetFolderListsApart(t *testing.T) {
 	refused("b", "a", apart, "skills:a,skills:b") // a link to another
 	refused("b", filepath.Join("..", "outside"), []string{"leads outside"}, "skills:a,skills:b")
 	refused("b", filepath.Join(".aiplam", "x"), []string{"lies inside .aiplam"}, "skills:a,skills:b")
+	// The same with the links aiplam makes to folders: on Windows, directory junctions (to a folder that exists, or
+	// not yet), and a loop of them.
+	junction := func(link, target string) {
+		t.Helper()
+		if err := fsutil.CreateLink(filepath.Join(project, link), filepath.Join(project, target)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	junction("b", "a")
+	e.mustFail(ExitFailure, apart, "init", project, "-f", "skills:a,skills:b")
+	junction("c", "future")
+	e.mustFail(ExitFailure, []string{"target folders 'future' (skills) and 'c' (skills) are the same folder"}, "init",
+		project, "-f", "skills:future,skills:c")
+	junction("d", "e")
+	junction("e", "d")
+	e.mustFail(ExitFailure, []string{"'d/x'"}, "init", project, "-f", "skills:a,skills:d/x")
+	if config.ProfileExists(project, "default") {
+		t.Fatal("a profile was created")
+	}
+	for _, link := range []string{"b", "c", "d", "e"} {
+		if err := fsutil.RemoveLink(filepath.Join(project, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if folds := filepath.Join(e.root, "CaseProbe"); os.WriteFile(folds, nil, 0o644) == nil {
 		if _, err := os.Stat(filepath.Join(e.root, "caseprobe")); err == nil {
 			e.mustFail(ExitFailure, []string{"target folders 'a' (skills) and 'A/x' (skills) are the same folder, or " +

@@ -716,8 +716,9 @@ func (a *App) checkTargetsApart(s *profileState) error {
 	}
 	if ok {
 		return fmt.Errorf("profile '%s': target folders '%s' (%s) and '%s' (%s) are the same folder, or one is inside "+
-			"the other, once links are resolved ('%s' and '%s'): every target folder must be a folder of its own",
-			s.name, x.Folder, x.Kind, y.Folder, y.Kind, a.pretty(x.Dir), a.pretty(y.Dir))
+			"the other, once links are resolved (they lead to '%s' and '%s'): every target folder must be a folder of "+
+			"its own", s.name, x.Folder, x.Kind, y.Folder, y.Kind, a.pretty(fsutil.ResolveAsFar(x.Dir)),
+			a.pretty(fsutil.ResolveAsFar(y.Dir)))
 	}
 	return nil
 }

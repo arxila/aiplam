@@ -39,11 +39,12 @@ const targetOptions = `Target folders (exactly one of):
                                  each kind are linked. Kinds are any names (skills, subagents, my-prompts...); by
                                  default, they match the playbooks' subfolders of the same name. Repeat the option or
                                  separate the items with commas; quote folders holding commas or colons ("my,
-                                 folder"). A kind given more than once is linked into each of its folders (for agents
-                                 that read the same files from different folders: skills:.agents/skills,
-                                 skills:.claude/skills). Folders cannot contain '..', nor lead outside the managed
-                                 folder through a link, nor be the same folder as another, or lie inside another, even
-                                 through a link; in the user managed folder, they can start with %APPDATA% (Windows)`
+                                 folder"). A kind given more than once has several folders, and its artifacts are
+                                 linked into each, for agents that read the same files from different folders
+                                 (-f skills:.agents/skills -f skills:.claude/skills). Folders cannot contain '..', nor
+                                 lead outside the managed folder through a link, nor be the same folder as another, or
+                                 lie inside another, even through a link; in the user managed folder, they can start
+                                 with %APPDATA% (Windows)`
 
 // targetsFromOptions returns the agent and the targets given with --agent or --folder, for the user managed folder when
 // user is set.

@@ -692,14 +692,11 @@ func newPlaces() *places {
 	return &places{resolved: map[string]string{}, folds: map[string]bool{}}
 }
 
-// key returns the key of the link name in the target folder dir: its path with links resolved, in which the deepest
-// folder that exists is spelled as the first path seen to the same folder (so that two spellings of one folder, such
-// as another case on a disk that ignores it, count as one), and what follows it is in lower case when names in that
-// folder are compared ignoring case (see ignoresCase).
 // inside reports whether path is dir, or lies inside it, as the system sees them: whether path (with its links
-// resolved), or one of its parents, is at the same place as dir (see key), however each is spelled, through links, or
-// in another case on a disk that ignores it, existing or not. It fails when either cannot be resolved (a loop of
-// links, a folder it cannot read...), as where it leads is then unknown.
+// resolved), or one of its parents, is dir itself (the same folder, when dir exists: see fsutil.Inside; which also
+// tells apart the same folder mounted at two places), or is at the same place as dir (see key), however each is
+// spelled, through links, or in another case on a disk that ignores it, existing or not. It fails when either cannot
+// be resolved (a loop of links, a folder it cannot read...), as where it leads is then unknown.
 func (p *places) inside(path, dir string) (bool, error) {
 	resolvedDir, err := fsutil.Resolve(dir)
 	if err != nil {
@@ -708,6 +705,9 @@ func (p *places) inside(path, dir string) (bool, error) {
 	resolved, err := fsutil.Resolve(path)
 	if err != nil {
 		return false, err
+	}
+	if fsutil.IsDir(resolvedDir) && fsutil.Inside(resolved, resolvedDir) {
+		return true, nil
 	}
 	top := p.key(resolvedDir, "")
 	for q := resolved; ; q = filepath.Dir(q) {
@@ -720,6 +720,10 @@ func (p *places) inside(path, dir string) (bool, error) {
 	}
 }
 
+// key returns the key of the link name in the target folder dir: its path with links resolved, in which the deepest
+// folder that exists is spelled as the first path seen to the same folder (so that two spellings of one folder, such
+// as another case on a disk that ignores it, count as one), and what follows it is in lower case when names in that
+// folder are compared ignoring case (see ignoresCase).
 func (p *places) key(dir, name string) string {
 	r, ok := p.resolved[dir]
 	if !ok {
@@ -918,7 +922,12 @@ func Apply(plan Plan, report func(Action)) error {
 // same playbook) overlap, as the system sees them now, or when that cannot be told any more.
 func stillApart(pairs []apart) error {
 	keys := newPlaces()
+	checked := map[[2]string]bool{} // the same two folders can be in several pairs (one per playbook shared)
 	for _, pair := range pairs {
+		if checked[[2]string{pair.a.Dir, pair.b.Dir}] {
+			continue
+		}
+		checked[[2]string{pair.a.Dir, pair.b.Dir}] = true
 		_, _, ok, err := overlap(keys, []Target{pair.a}, []Target{pair.b})
 		if err != nil {
 			return fmt.Errorf("%s: %w", pair.whose, err)

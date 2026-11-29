@@ -1085,6 +1085,16 @@ func TestSamePlaybookInProfilesOverlapping(t *testing.T) {
 	if ignoresCase(s.managed) {
 		refused("in another case", s.groupAt("q", ".CLAUDE/Skills", pb("x", nil)), p)
 	}
+	// Through the links aiplam makes to folders (on Windows, directory junctions), to a folder that exists or not yet.
+	if err := fsutil.CreateLink(s.link(".junction"), s.link(".claude")); err != nil {
+		t.Fatal(err)
+	}
+	refused("through a junction", s.groupAt("q", ".junction/skills", pb("x", nil)), p)
+	if err := fsutil.CreateLink(s.link(".junction-ahead"), s.link(".later")); err != nil {
+		t.Fatal(err)
+	}
+	refused("through a junction to a missing folder", s.groupAt("q", ".junction-ahead/skills", pb("x", nil)),
+		s.groupAt("p", ".later/skills", pb("x", nil)))
 	// Through a loop of links, where the folder leads cannot be told: no plan.
 	if err := symlink(t, ".loop", s.link(".loop")); err != nil {
 		t.Fatal(err)
