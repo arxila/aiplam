@@ -120,11 +120,19 @@ func (t *Targets) UnmarshalYAML(node *yaml.Node) error {
 		return fmt.Errorf("line %d: %s", node.Line, what)
 	}
 	*t = nil
+	seen := map[string]bool{}
 	for i := 0; i+1 < len(node.Content); i += 2 {
 		k, v := node.Content[i], node.Content[i+1]
 		if k.Kind != yaml.ScalarNode {
 			return fmt.Errorf("line %d: %s", k.Line, what)
 		}
+		// A kind given twice is a mistake (as when merging two files), never a way to give it more folders: that is
+		// a list, under one key.
+		if seen[k.Value] {
+			return fmt.Errorf("line %d: kind '%s' is given more than once; give a list of folders to give it several "+
+				"(%s: [<folder>, <folder>])", k.Line, k.Value, k.Value)
+		}
+		seen[k.Value] = true
 		values := []*yaml.Node{v}
 		switch v.Kind {
 		case yaml.ScalarNode:

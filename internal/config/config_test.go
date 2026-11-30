@@ -273,7 +273,8 @@ func TestProfileFiles(t *testing.T) {
 	// Unknown fields and targets that are not a mapping are rejected.
 	for _, content := range []string{"name: default\nfoo: 1\n", "name: default\ntargets: [a, b]\n",
 		"name: default\ntargets:\n  skills: [[a]]\n", "name: default\ntargets:\n  skills: {a: b}\n",
-		"name: default\ntargets:\n  skills: []\n", "name: default\ntargets:\n  skills: [a, ~]\n"} {
+		"name: default\ntargets:\n  skills: []\n", "name: default\ntargets:\n  skills: [a, ~]\n",
+		"name: default\ntargets:\n  skills: a\n  rules: r\n  skills: b\n"} {
 		if err := os.WriteFile(ProfileFile(managed, "default"), []byte(content), 0o644); err != nil {
 			t.Fatal(err)
 		}

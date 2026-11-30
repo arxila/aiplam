@@ -698,13 +698,21 @@ func (a *App) newProfileState(prof *config.Profile, enabled bool) (*profileState
 		if err != nil {
 			return nil, fmt.Errorf("profile '%s': %w", prof.Name, err)
 		}
-		s.targets = append(s.targets, playbook.Target{Kind: t.Kind, Folder: t.Folder, Dir: dir, Stop: stop})
+		s.targets = append(s.targets, playbook.Target{Kind: t.Kind, Folder: t.Folder, Dir: dir, Stop: stop,
+			Config: config.Dir(a.Managed)})
 	}
 	if err := a.checkTargetsApart(s); err != nil {
-		return nil, err
+		return s, &overlapError{err} // the state still serves to unlink it (see enabledProfiles)
 	}
 	return s, nil
 }
+
+// overlapError is the error of a profile whose target folders overlap (see checkTargetsApart): it cannot be used to
+// link anything, but its links can still be told and removed, as ownership is decided for each link, at each place.
+type overlapError struct{ err error }
+
+func (e *overlapError) Error() string { return e.err.Error() }
+func (e *overlapError) Unwrap() error { return e.err }
 
 // checkTargetsApart fails when two target folders of a profile are the same folder, or one lies inside the other, once
 // links are resolved (CheckTargets compares them as written), or when that cannot be told: every link goes to one of
@@ -743,7 +751,8 @@ func (a *App) checkNewTargets(profile string, targets config.Targets) error {
 	s := &profileState{name: profile}
 	for _, t := range targets {
 		if dir, stop, err := config.TargetDir(a.Managed, t.Folder, a.AppData); err == nil {
-			s.targets = append(s.targets, playbook.Target{Kind: t.Kind, Folder: t.Folder, Dir: dir, Stop: stop})
+			s.targets = append(s.targets, playbook.Target{Kind: t.Kind, Folder: t.Folder, Dir: dir, Stop: stop,
+				Config: config.Dir(a.Managed)})
 		}
 	}
 	if err := a.checkTargetsApart(s); err != nil {

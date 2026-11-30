@@ -154,6 +154,9 @@ type Target struct {
 	// Stop is the folder at which removing the folders that unlinking leaves empty stops (it is never removed): the
 	// managed folder, or the %APPDATA% folder.
 	Stop string
+	// Config is the configuration folder (.aiplam) of the managed folder: links are never made inside it, nor in the
+	// managed folder itself (its parent), however Dir leads there (see stillInside).
+	Config string
 }
 
 // Group is the playbooks of a profile and its targets.
@@ -280,15 +283,20 @@ type Action struct {
 	linkKind fsutil.LinkKind
 	// top is, for a Create, the folder of the playbook its source must lie in (see stillInside).
 	top string
+	// config is, for a Create, the configuration folder its link must not be made in (see Target.Config).
+	config string
 }
 
 // Plan is a set of link changes.
 type Plan struct {
 	Actions []Action
 	// apart are the target folders that must not overlap while the plan is applied: those of each profile of the
-	// state planned with a playbook in scope, and those of two such profiles that register the same playbook (see
-	// Apply).
+	// state planned, and those of two of its profiles that register the same playbook, which are apart when planned
+	// (see Apply).
 	apart []apart
+	// watched are the links of the playbooks out of scope, which the plan neither creates nor keeps, but which a link
+	// it makes may lead elsewhere: as Keep actions, checked again once the links are made (see Apply).
+	watched []Action
 }
 
 // apart is a pair of target folders that must not overlap: of one profile, or of two profiles that register the same
@@ -416,18 +424,24 @@ func Transition(from, to []Group, scope map[Key]bool) (Plan, error) {
 				for _, it := range its {
 					k := key(t.Dir, it.Name)
 					wants[k] = append(wants[k], want{source: it.Source, entry: e})
+					if !scope[e.Key()] {
+						plan.watched = append(plan.watched, Action{Kind: Keep, Artifact: t.Kind, Name: it.Name,
+							Link: filepath.Join(t.Dir, it.Name), Source: it.Source, Stop: t.Stop, Playbook: e.Label(),
+							ID: e.ID, Profile: e.Profile, top: e.Dir, config: t.Config})
+					}
 				}
 			}
 		}
 	}
 
-	// The target folders of each profile of to with a playbook in scope, which must not overlap (which loading the
-	// profile checks too): every link is made in one of them, for one kind.
+	// The target folders of each profile of to, which must not overlap (which loading the profile checks too): every
+	// link is made in one of them, for one kind. Those of every profile are kept apart while the plan is applied, as a
+	// link it makes may lead one of them into another, whether the profile is in scope or not.
 	for _, g := range to {
-		if !slices.ContainsFunc(g.Entries, func(e Entry) bool { return scope[e.Key()] }) {
-			continue
-		}
 		if a, b, ok, err := Overlapping(g.Targets); err != nil || ok {
+			if !slices.ContainsFunc(g.Entries, func(e Entry) bool { return scope[e.Key()] }) {
+				continue // not made worse by this plan (status reports it)
+			}
 			if err == nil {
 				err = fmt.Errorf("target folders '%s' and '%s' are the same folder, or one is inside the other", a.Dir,
 					b.Dir)
@@ -445,13 +459,13 @@ func Transition(from, to []Group, scope map[Key]bool) (Plan, error) {
 	// it in folders of its own (which Apply checks again); when they overlap, its artifacts are not planned (they would
 	// only repeat the conflict), and the conflict is reported once, even when several of its registrations are in
 	// scope.
+	// Those of the same playbook in two profiles that are apart now are kept apart while the plan is applied, whether
+	// the playbook is in scope or not.
 	samePlaybook := map[Key]bool{}
 	reported := map[Key]bool{}
 	for i, g := range to {
 		for _, e := range g.Entries {
-			if !scope[e.Key()] {
-				continue
-			}
+			inScope := scope[e.Key()]
 			var others []string
 			var mine, theirs Target
 			for j, o := range to {
@@ -463,17 +477,23 @@ func Transition(from, to []Group, scope map[Key]bool) (Plan, error) {
 						continue
 					}
 					a, b, ok, err := overlap(keys, g.Targets, o.Targets)
+					if (err != nil || ok) && !inScope && !scope[f.Key()] {
+						continue // not made worse by this plan (status reports it)
+					}
 					if err != nil {
 						return plan, fmt.Errorf("playbook %s, also in %s: %w", e.Label(), f.Label(), err)
 					}
 					if ok {
+						if !inScope {
+							continue // reported from the registration in scope
+						}
 						if len(others) == 0 {
 							mine, theirs = a, b
 						}
 						others = append(others, f.Label())
 						continue
 					}
-					if j > i || !scope[f.Key()] { // each pair once
+					if j > i { // each pair once
 						for _, a := range g.Targets {
 							for _, b := range o.Targets {
 								plan.apart = append(plan.apart, apart{a: a, b: b,
@@ -587,7 +607,7 @@ func Transition(from, to []Group, scope map[Key]bool) (Plan, error) {
 				for _, it := range its {
 					link, k := filepath.Join(t.Dir, it.Name), key(t.Dir, it.Name)
 					act := Action{Artifact: t.Kind, Name: it.Name, Link: link, Source: it.Source, Stop: t.Stop,
-						Playbook: e.Label(), ID: e.ID, Profile: e.Profile, top: e.Dir}
+						Playbook: e.Label(), ID: e.ID, Profile: e.Profile, top: e.Dir, config: t.Config}
 					// Every other want of the same place: other playbooks, or this one through another target folder
 					// that is the same folder.
 					var others []string
@@ -899,6 +919,14 @@ func Apply(plan Plan, report func(Action)) error {
 				check = append(check, &plan.Actions[i])
 			}
 		}
+		// And so is each link of the playbooks out of scope that is there.
+		for i := range plan.watched {
+			w := &plan.watched[i]
+			if state, current, err := fsutil.Inspect(w.Link); err == nil && state == fsutil.Link &&
+				sameLink(current, w.Source) {
+				check = append(check, w)
+			}
+		}
 	}
 	for _, a := range check {
 		if err := stillInside(a); err != nil {
@@ -945,13 +973,52 @@ func stillApart(pairs []apart) error {
 // more, as through a loop): a link made by the plan may lead elsewhere.
 func stillInside(a *Action) error {
 	if a.Stop != "" {
-		if err := leadsInside(filepath.Dir(a.Link), a.Stop, "makes links inside it"); err != nil {
+		dir := filepath.Dir(a.Link)
+		if err := leadsInside(dir, a.Stop, "makes links inside it"); err != nil {
+			return err
+		}
+		if err := leadsApart(dir, a.Stop, a.config); err != nil {
 			return err
 		}
 	}
 	if a.top != "" {
 		if err := leadsInside(a.Source, a.top, "links artifacts inside it"); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// leadsApart fails when dir, a folder where a link is made, once links are resolved, is stop itself (the managed
+// folder, or %APPDATA%) or the managed folder (the parent of config), or lies inside config (its .aiplam folder), as
+// target folders never can, however they are written: a link made by the plan may lead one there.
+func leadsApart(dir, stop, config string) error {
+	resolved, err := fsutil.Resolve(dir)
+	if err != nil {
+		return err
+	}
+	tops := []string{stop}
+	if config != "" {
+		tops = append(tops, filepath.Dir(config))
+	}
+	for _, top := range tops {
+		resolvedTop, err := fsutil.Resolve(top)
+		if err != nil {
+			return err
+		}
+		if fsutil.Inside(resolved, resolvedTop) && fsutil.Inside(resolvedTop, resolved) {
+			return fmt.Errorf("'%s' now leads to '%s' itself, through a link made by this command: aiplam never makes "+
+				"links there", dir, top)
+		}
+	}
+	if config != "" {
+		resolvedConfig, err := fsutil.Resolve(config)
+		if err != nil {
+			return err
+		}
+		if fsutil.Inside(resolved, resolvedConfig) {
+			return fmt.Errorf("'%s' now leads inside '%s', through a link made by this command: aiplam never makes "+
+				"links there", dir, config)
 		}
 	}
 	return nil

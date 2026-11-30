@@ -312,6 +312,12 @@ func (a *App) enabledProfiles(conf *config.Config, lenient bool) ([]*profileStat
 			continue
 		}
 		s, err := a.loadProfileState(name, true)
+		var overlap *overlapError
+		if err != nil && lenient && errors.As(err, &overlap) && s != nil {
+			// Accepted by earlier versions: its links can still be removed (see overlapError).
+			a.warnf("%s; its links are removed all the same.", err)
+			err = nil
+		}
 		if err != nil && lenient {
 			if !errors.Is(err, errSilent) {
 				a.errorf("%s", err)

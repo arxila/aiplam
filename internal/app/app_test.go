@@ -2444,3 +2444,64 @@ func TestTargetFolderListsApart(t *testing.T) {
 	e.mustFail(ExitFailure, []string{"kind 'skills' has several target folders, which only a custom profile can have"},
 		"status")
 }
+
+// TestLinkMadeRedirectsOtherPlaybooksLink checks the same as TestLinkMadeRedirectsKeptSource for a link of another
+// playbook, which the command neither makes nor keeps: a link made for one playbook leads another's (here, with the
+// managed folder inside that other playbook's folder) outside that playbook's folder.
+func TestLinkMadeRedirectsOtherPlaybooksLink(t *testing.T) {
+	e := newEnv(t)
+	other := e.mkdir(filepath.Join(e.root, "other"))
+	managed := e.mkdir(filepath.Join(other, "m"))
+	if err := symlink(t, filepath.Join("..", "m", ".agents", "skills", "x-b", "inner"),
+		filepath.Join(e.mkdir(filepath.Join(other, "skills")), "y-a")); err != nil {
+		t.Fatal(err)
+	}
+	e.mustRun(ExitOK, "init", managed, "-a", "standard")
+	e.app.Cwd = managed
+	e.mustRun(ExitOK, "add", "y", other)
+	kept := filepath.Join(managed, ".agents", "skills", "y-a")
+	pb := e.mkdir(filepath.Join(e.root, "pb", "skills", "x-b"))
+	if err := symlink(t, e.file("outside.md"), filepath.Join(pb, "inner")); err != nil {
+		t.Fatal(err)
+	}
+	e.mustFail(ExitFailure, []string{"now leads outside", "undone"}, "add", "x", filepath.Join(e.root, "pb"))
+	e.assertMissing(filepath.Join(managed, ".agents", "skills", "x-b"))
+	if _, err := os.Lstat(kept); err != nil {
+		t.Fatalf("the other playbook's link is gone: %v", err)
+	}
+}
+
+// TestDisableProfileWithOverlappingTargets checks that a profile whose target folders overlap once links are resolved,
+// which earlier versions accepted, can still be disabled and removed, with its links: it is refused for anything
+// else.
+func TestDisableProfileWithOverlappingTargets(t *testing.T) {
+	e := newEnv(t)
+	project := e.mkdir(filepath.Join(e.root, "project"))
+	pb := e.playbook("pb", "x-s")
+	e.file("pb/rules/x-r.md")
+	e.mustRun(ExitOK, "init", project, "-f", "skills:a,rules:b", "-p", "one,two")
+	e.app.Cwd = project
+	e.mustRun(ExitOK, "add", "x", pb, "-p", "one")
+	// As earlier versions left it: the rules folder a link to the skills one, and the links made in it.
+	if err := os.RemoveAll(filepath.Join(project, "b")); err != nil {
+		t.Fatal(err)
+	}
+	if err := symlink(t, "a", filepath.Join(project, "b")); err != nil {
+		t.Fatal(err)
+	}
+	if err := fsutil.CreateLink(filepath.Join(project, "a", "x-r.md"), filepath.Join(pb, "rules", "x-r.md")); err != nil {
+		t.Fatal(err)
+	}
+	e.mustFail(ExitFailure, []string{"are the same folder, or one is inside the other"}, "status")
+	_, errOut := e.mustRun(ExitOK, "profile", "disable", "one")
+	if !contains(errOut, "its links are removed all the same") {
+		t.Fatalf("disable:\n%s", errOut)
+	}
+	for _, link := range []string{"x-s", "x-r.md"} {
+		e.assertMissing(filepath.Join(project, "a", link))
+	}
+	e.mustRun(ExitOK, "profile", "remove", "two")
+	if config.ProfileExists(project, "two") {
+		t.Fatal("profile two was not removed")
+	}
+}

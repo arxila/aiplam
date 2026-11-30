@@ -1221,3 +1221,87 @@ func TestSeveralFoldersForAKind(t *testing.T) {
 		t.Fatalf("a link was left: %v", err)
 	}
 }
+
+// TestLinkMadeLeadsOtherProfilesTogether checks that a link made for a playbook in scope cannot lead the target
+// folders of profiles out of scope into each other: two folders of one profile, or of two profiles that register the
+// same playbook. Here, a skill's folder holds a link to one of those folders, and the other leads through the place
+// where the skill's link is made.
+func TestLinkMadeLeadsOtherProfilesTogether(t *testing.T) {
+	for _, shared := range []bool{false, true} {
+		s := newSandbox(t)
+		s.skill("x-dir")
+		if err := symlink(t, s.link(".ra"), filepath.Join(s.pb, "skills", "x-dir", "inner")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(s.managed, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := symlink(t, filepath.Join(".claude", "skills", "x-dir", "inner"), s.link(".rb")); err != nil {
+			t.Fatal(err)
+		}
+		p := s.groupAt("p", ".claude/skills", pb("x", nil))
+		y := pb("y", map[string]config.Mapping{"skills": {Folder: "other"}})
+		var others []Group
+		if shared {
+			others = []Group{s.groupAt("q", ".ra", y), s.groupAt("r", ".rb", y)}
+		} else {
+			r := s.groupAt("r", ".ra", y)
+			rb := s.groupAt("r", ".rb", y)
+			r.Targets = append(r.Targets, rb.Targets...)
+			others = []Group{r}
+		}
+		to := append([]Group{p}, others...)
+		plan := s.transition(to[1:], to, scopeOf(p))
+		if len(plan.Conflicts()) != 0 || actions(plan, Create) != "x-dir" {
+			t.Fatalf("shared %v: conflicts %+v; creations %q", shared, plan.Conflicts(), actions(plan, Create))
+		}
+		if err := Apply(plan, nil); err == nil || !strings.Contains(err.Error(), "now overlap") ||
+			!strings.Contains(err.Error(), "undone") {
+			t.Fatalf("shared %v: %v", shared, err)
+		}
+		if _, err := os.Lstat(s.link(".claude/skills/x-dir")); !os.IsNotExist(err) {
+			t.Fatalf("shared %v: the link was left: %v", shared, err)
+		}
+	}
+}
+
+// TestLinkMadeLeadsTargetIntoConfiguration checks that a link made by a plan cannot lead the folder where a later link
+// is made into the managed folder's .aiplam folder, nor to the managed folder itself: here, the rules target folder of
+// one profile leads through the place where a skill's link is made for another (profiles can share folders), and the
+// skill's folder holds a link to either.
+func TestLinkMadeLeadsTargetIntoConfiguration(t *testing.T) {
+	for _, into := range []string{".aiplam/inner", "."} {
+		s := newSandbox(t)
+		s.skill("x-dir")
+		s.file("pb/rules/y-r.md")
+		if err := os.MkdirAll(filepath.Join(s.managed, ".aiplam", "inner"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := symlink(t, filepath.Join(s.managed, into), filepath.Join(s.pb, "skills", "x-dir", "sub")); err != nil {
+			t.Fatal(err)
+		}
+		if err := symlink(t, filepath.Join("a", "x-dir", "sub"), s.link("b")); err != nil {
+			t.Fatal(err)
+		}
+		group := func(profile, kind, folder string, p config.Playbook) Group {
+			dir, stop, _ := config.TargetDir(s.managed, folder, "")
+			return Group{Profile: profile, Entries: Entries(profile, []config.Playbook{p}, s.managed),
+				Targets: []Target{{Kind: kind, Folder: folder, Dir: dir, Stop: stop, Config: config.Dir(s.managed)}}}
+		}
+		one, two := group("one", "skills", "a", pb("x", nil)), group("two", "rules", "b", pb("y", nil))
+		plan := s.transition(nil, []Group{one, two}, scopeOf(one, two))
+		if actions(plan, Create) != "x-dir,y-r.md" {
+			t.Fatalf("into %s: creations %q", into, actions(plan, Create))
+		}
+		err := Apply(plan, nil)
+		if err == nil || !strings.Contains(err.Error(), "through a link made by this command") ||
+			!strings.Contains(err.Error(), "undone") {
+			t.Fatalf("into %s: %v", into, err)
+		}
+		for _, link := range []string{filepath.Join(".aiplam", "inner", "y-r.md"), "y-r.md", "a/x-dir"} {
+			if _, err := os.Lstat(filepath.Join(s.managed, link)); !os.IsNotExist(err) {
+				t.Fatalf("into %s: %s was left: %v", into, link, err)
+			}
+		}
+	}
+}
