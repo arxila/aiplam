@@ -1472,6 +1472,61 @@ func TestSandbox(t *testing.T) {
 	e.mustRun(ExitOK, "list")
 }
 
+// Colors are written only to the streams that show them (see App.ColorOut), around the prefixes and marks that
+// say the same without them.
+func TestColors(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		e := newEnv(t)
+		e.app.Cwd = e.home
+		e.app.ColorOut, e.app.ColorErr = on, on
+		color := func(style, text string) string {
+			if !on {
+				return text
+			}
+			return "\x1b[" + style + "m" + text + "\x1b[0m"
+		}
+		out, _ := e.mustRun(ExitOK, "init", "-u", "-a", "claude")
+		if !contains(out, color("33", "Next: register a playbook with 'aiplam add <name> <playbookfolder> --user'.")+"\n") {
+			t.Errorf("colors %v: init: %q", on, out)
+		}
+		out, _ = e.mustRun(ExitOK, "add", "x", e.playbook("p", "x-a"))
+		if !contains(out, color("32", "+")+" ") {
+			t.Errorf("colors %v: add: %q", on, out)
+		}
+		out, _ = e.mustRun(ExitOK, "status")
+		if !strings.HasPrefix(out, color("1", "Managed folder: ~")+"\n") ||
+			!contains(out, color("32", "Everything is up to date.")) {
+			t.Errorf("colors %v: status: %q", on, out)
+		}
+		out, _ = e.mustRun(ExitOK, "list")
+		if !contains(out, "\n"+color("1", "Profile default (agent claude)")+"\n") {
+			t.Errorf("colors %v: list: %q", on, out)
+		}
+		out, _ = e.mustRun(ExitOK, "profile", "list")
+		if !contains(out, "\n"+color("32", "*")+" default ") {
+			t.Errorf("colors %v: profile list: %q", on, out)
+		}
+		out, _ = e.mustRun(ExitOK, "profile", "show", "default")
+		if !contains(out, color("1", "Target folders:")+"\n") || !contains(out, color("1", "Playbooks:")+"\n") {
+			t.Errorf("colors %v: profile show: %q", on, out)
+		}
+		out, _ = e.mustRun(ExitOK, "remove", "x")
+		if !contains(out, color("31", "-")+" ") {
+			t.Errorf("colors %v: remove: %q", on, out)
+		}
+		_, _, errOut := e.run("remove", "nope")
+		if !strings.HasPrefix(errOut, color("1;31", "ERROR:")+" ") {
+			t.Errorf("colors %v: error: %q", on, errOut)
+		}
+		var buf bytes.Buffer
+		e.app.Stderr = &buf
+		e.app.warnf("50%% of %s", "it")
+		if buf.String() != color("1;33", "WARNING:")+" 50% of it\n" {
+			t.Errorf("colors %v: warning: %q", on, buf.String())
+		}
+	}
+}
+
 func TestHelpAndVersion(t *testing.T) {
 	e := newEnv(t)
 	for _, arg := range []string{"-v", "--version", "version"} {

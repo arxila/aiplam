@@ -69,7 +69,8 @@ func (a *App) cmdList(args []string) error {
 	}
 	a.printProfiles(st.enabled)
 	if len(st.enabled) == 0 {
-		a.printf("\nNo profile is enabled: enable one with '%s' ('%s' lists them).\n",
+		a.printf("\n")
+		a.hintf("No profile is enabled: enable one with '%s' ('%s' lists them).",
 			a.hint("profile enable <profile>"), a.hint("profile list"))
 		return nil
 	}
@@ -113,7 +114,8 @@ func (a *App) cmdList(args []string) error {
 	}
 
 	for _, s := range st.enabled {
-		a.printf("\nProfile %s (agent %s)\n", s.name, s.prof.Agent)
+		a.printf("\n")
+		a.headerf("Profile %s (agent %s)", s.name, s.prof.Agent)
 		linked, unread := false, false
 		for _, t := range s.targets {
 			items, err := os.ReadDir(t.Dir)

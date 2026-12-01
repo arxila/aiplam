@@ -101,7 +101,7 @@ func (a *App) resolveFrom(args []string) error {
 // printHeader prints the managed folder, whether it is the user managed folder, and its git repository.
 func (a *App) printHeader() {
 	a.managedShown = true
-	a.printf("Managed folder: %s\n", a.pretty(a.Managed))
+	a.headerf("Managed folder: %s", a.pretty(a.Managed))
 	if a.isUser() {
 		a.printf("  user managed folder (the home folder): yes\n")
 	} else {
@@ -295,14 +295,15 @@ func (a *App) cmdStatus(args []string) error {
 	unignored := a.warnUnignored(ownedLinks(st.enabled, nil), true)
 
 	if attention > 0 {
-		a.printf("\n%d item(s) need attention; see the warnings above.\n", attention)
+		text := fmt.Sprintf("%d item(s) need attention; see the warnings above.", attention)
+		a.printf("\n%s\n", a.paintOut(styleAttention, text))
 		return errSilent
 	}
 	if len(plan.Skipped()) > 0 || unignored {
-		a.printf("\nEverything else is up to date.\n")
+		a.printf("\n%s\n", a.paintOut(styleGood, "Everything else is up to date."))
 		return nil
 	}
-	a.printf("\nEverything is up to date.\n")
+	a.printf("\n%s\n", a.paintOut(styleGood, "Everything is up to date."))
 	return nil
 }
 

@@ -37,6 +37,7 @@ import (
 	"arxila.io/aiplam/internal/fsutil"
 	"arxila.io/aiplam/internal/gitinfo"
 	"arxila.io/aiplam/internal/playbook"
+	"arxila.io/aiplam/internal/term"
 )
 
 // sourceVersion is the version of this source code. The Makefile reads it from here.
@@ -98,6 +99,9 @@ type App struct {
 	// FileLinks reports whether links to files can be created (see fsutil.FileLinksAllowed, the default when nil).
 	// When they cannot, the artifacts that are files are not linked, with a warning.
 	FileLinks func() bool
+	// ColorOut and ColorErr say whether colors are written to Stdout and Stderr: New sets them when each one is a
+	// terminal that shows them (see term.Colors), unless the NO_COLOR environment variable is set and not empty.
+	ColorOut, ColorErr bool
 
 	fileLinks    *bool // the cached answer of FileLinks
 	user         bool  // whether --user was given
@@ -125,6 +129,9 @@ func New() (*App, error) {
 	}
 	a := &App{Home: fsutil.Canonical(home), Cwd: cwd, Stdout: os.Stdout, Stderr: os.Stderr, Git: gitinfo.NewReader(),
 		AppData: appData, GOOS: runtime.GOOS}
+	if os.Getenv("NO_COLOR") == "" { // https://no-color.org
+		a.ColorOut, a.ColorErr = term.Colors(os.Stdout), term.Colors(os.Stderr)
+	}
 	if sandbox := os.Getenv("AIPLAM_SANDBOX"); sandbox != "" {
 		a.Sandbox = fsutil.Canonical(sandbox)
 	}
@@ -423,9 +430,9 @@ func (a *App) showManaged() {
 	}
 	a.managedShown = true
 	if a.isUser() {
-		a.printf("Managed folder: %s (user managed folder)\n", a.pretty(a.Managed))
+		a.headerf("Managed folder: %s (user managed folder)", a.pretty(a.Managed))
 	} else {
-		a.printf("Managed folder: %s\n", a.pretty(a.Managed))
+		a.headerf("Managed folder: %s", a.pretty(a.Managed))
 	}
 }
 
@@ -549,11 +556,11 @@ func (a *App) exitCode(err error, usage string) int {
 func (a *App) printf(format string, args ...any) { fmt.Fprintf(a.Stdout, format, args...) }
 
 func (a *App) warnf(format string, args ...any) {
-	fmt.Fprintf(a.Stderr, "WARNING: "+format+"\n", args...)
+	fmt.Fprintf(a.Stderr, "%s "+format+"\n", append([]any{a.paintErr(styleWarning, "WARNING:")}, args...)...)
 }
 
 func (a *App) errorf(format string, args ...any) {
-	fmt.Fprintf(a.Stderr, "ERROR: "+format+"\n", args...)
+	fmt.Fprintf(a.Stderr, "%s "+format+"\n", append([]any{a.paintErr(styleError, "ERROR:")}, args...)...)
 }
 
 // pretty shortens paths under the home folder to "~/..." for display.
@@ -1128,15 +1135,17 @@ func (a *App) selectEntry(s *profileState, args []string) (playbook.Entry, error
 func (a *App) printAction(act playbook.Action) {
 	switch act.Kind {
 	case playbook.Create:
-		a.printf("  + %s -> %s\n", a.pretty(act.Link), a.pretty(act.Source))
+		a.printf("  %s %s -> %s\n", a.paintOut(styleAdded, "+"), a.pretty(act.Link), a.pretty(act.Source))
 	case playbook.Remove:
-		a.printf("  - %s (%s)\n", a.pretty(act.Link), act.Reason)
+		a.printf("  %s %s (%s)\n", a.paintOut(styleRemoved, "-"), a.pretty(act.Link), act.Reason)
 	}
 }
 
 // cleanup removes the folders that the removals of an applied plan left empty, printing each one.
 func (a *App) cleanup(plan playbook.Plan) {
-	playbook.Cleanup(plan, func(dir string) { a.printf("  - %s (empty folder removed)\n", a.pretty(dir)) })
+	playbook.Cleanup(plan, func(dir string) {
+		a.printf("  %s %s (empty folder removed)\n", a.paintOut(styleRemoved, "-"), a.pretty(dir))
+	})
 }
 
 // checkWritable fails when the file of one of profiles cannot be saved (see config.CheckWritable), before anything is

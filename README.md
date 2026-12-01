@@ -47,7 +47,7 @@ only creates and removes links, and the folders that hold them (see [Clean by de
 - [How it works](#how-it-works): linking, Windows, updating, collisions, finding the managed folder, sharing, monorepos
 - [Agents in detail](#agents-in-detail): the formats each agent reads, and guidelines (`AGENTS.md` and the like)
 - [Clean by design](#clean-by-design)
-- [Reference](#reference): commands, configuration files, exit codes
+- [Reference](#reference): commands, configuration files, colors, exit codes
 
 ## Install
 
@@ -855,6 +855,13 @@ Paths in the profile files:
 - playbook folders are relative to the managed folder too (`../playbooks/x` is fine);
 - each mapping's folder is relative to the playbook folder. Only the mappings given with `--folder` are stored: other
   kinds use the subfolder named like the kind, and the format `<name>-*`.
+
+### Colors
+
+Warnings, errors, the links made and removed, the result of `status`, the enabled profiles in `profile list`, the hints
+on what to do next and the headers of long outputs are shown in color when written to a terminal that shows colors (on
+Windows, a console). Output written to a file or a pipe never has colors, and setting the
+`NO_COLOR` environment variable (to any value but empty, see <https://no-color.org>) turns them off.
 
 ### Exit codes
 

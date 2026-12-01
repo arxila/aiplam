@@ -185,7 +185,7 @@ func (a *App) profileList() error {
 	for _, profile := range profiles {
 		mark := " "
 		if conf.IsEnabled(a.Managed, profile) {
-			mark = "*"
+			mark = a.paintOut(styleEnabled, "*")
 		}
 		prof, err := config.LoadProfile(a.Managed, profile)
 		if err != nil {
@@ -204,7 +204,7 @@ func (a *App) profileList() error {
 		}
 	}
 	if len(conf.Enabled) == 0 {
-		a.printf("No profile is enabled: enable one with '%s'.\n", a.hint("profile enable <profile>"))
+		a.hintf("No profile is enabled: enable one with '%s'.", a.hint("profile enable <profile>"))
 	}
 	return nil
 }
@@ -222,14 +222,15 @@ func (a *App) profileShow(conf *config.Config, name string) error {
 	if s.enabled {
 		status = "enabled"
 	}
-	a.printf("Profile %s (%s): %s, agent %s\nTarget folders:\n%s", s.name, a.profileFile(s.name), status, s.prof.Agent,
-		targetList(s.prof.Targets))
+	a.headerf("Profile %s (%s): %s, agent %s", s.name, a.profileFile(s.name), status, s.prof.Agent)
+	a.headerf("Target folders:")
+	a.printf("%s", targetList(s.prof.Targets))
 	a.templateCheck(s)
 	if len(s.entries) == 0 {
 		a.printf("No playbooks are registered.\n")
 		return nil
 	}
-	a.printf("Playbooks:\n")
+	a.headerf("Playbooks:")
 	for _, e := range s.entries {
 		version := "unknown"
 		if err := a.checkPlaybookFolders(e, s.targets); err != nil {
@@ -270,7 +271,7 @@ func (a *App) profileAdd(name, agent string, targets config.Targets) error {
 	}
 	a.printf("Created profile '%s' (%s), with agent %s, not enabled. Target folders:\n%s", name, a.profileFile(name),
 		agent, targetList(targets))
-	a.printf("Register playbooks in it with '%s', and enable it with '%s'.\n",
+	a.hintf("Register playbooks in it with '%s', and enable it with '%s'.",
 		a.hint("add <name> <playbookfolder> --profile "+name), a.hint("profile enable "+name))
 	return nil
 }

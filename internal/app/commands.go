@@ -244,7 +244,7 @@ func (a *App) cmdInit(args []string) (err error) {
 	if len(profiles) > 1 {
 		next += " --profile <profile>"
 	}
-	a.printf("Next: register a playbook with '%s'.\n", a.hint(next))
+	a.hintf("Next: register a playbook with '%s'.", a.hint(next))
 	return nil
 }
 
