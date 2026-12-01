@@ -1480,9 +1480,17 @@ func TestHelpAndVersion(t *testing.T) {
 			t.Fatalf("%s: unexpected output %q", arg, out)
 		}
 	}
-	_, errOut := e.mustRun(ExitUsage)
-	if !contains(errOut, "aiplam "+Version+" - AI Playbook Manager\n"+Copyright) {
-		t.Fatalf("unexpected help: %s", errOut)
+	// Without arguments, aiplam shows the same help as --help.
+	bare, errOut := e.mustRun(ExitOK)
+	if !contains(bare, "aiplam "+Version+" - AI Playbook Manager\n"+Copyright) || errOut != "" {
+		t.Fatalf("unexpected help: %s (stderr: %s)", bare, errOut)
+	}
+	if help, _ := e.mustRun(ExitOK, "--help"); help != bare {
+		t.Fatalf("aiplam without arguments and aiplam --help differ:\n%s\n---\n%s", bare, help)
+	}
+	// Global options without a command are still a usage error.
+	if _, errOut := e.mustRun(ExitUsage, "--user"); !contains(errOut, "AI Playbook Manager") {
+		t.Fatalf("unexpected output for global options alone: %s", errOut)
 	}
 	for _, c := range commands {
 		out, _ := e.mustRun(ExitOK, c.name, "--help")

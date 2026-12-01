@@ -274,6 +274,9 @@ func templatesHelp() string {
 
 // Run runs the command line args (without the program name) and returns the exit code.
 func (a *App) Run(args []string) int {
+	if len(args) == 0 {
+		args = []string{"--help"} // the same as 'aiplam --help'
+	}
 	args, opts, err := extractGlobal(args)
 	if err != nil {
 		return a.exitCode(err, "Run 'aiplam --help' for help.\n")

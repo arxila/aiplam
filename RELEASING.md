@@ -158,8 +158,8 @@ gh pr create --repo microsoft/winget-pkgs --base master --head <user>:arxila-aip
 Fill in the template's checklist. Microsoft's pipeline validates the manifests, scans the archives and installs the
 package; a moderator then merges it, and `winget upgrade Arxila.aiplam` installs it within a few hours.
 
-- `Validation-Executable-Error`: the pipeline runs `aiplam.exe` without arguments, which exits with code 2. Comment
-  that it exits successfully with `--version`, for an administrator to add it.
+- `Validation-Executable-Error`: the pipeline runs `aiplam.exe` without arguments and expects exit code 0. Since
+  1.1.0 it shows the help and exits with 0; before (1.0.x), it exited with 2, and a moderator approved it by hand.
 - `Validation-Defender-Error`: the executables are not signed, and Go programs are sometimes flagged by mistake.
   Submit the file as a false positive at <https://www.microsoft.com/wdsi/filesubmission>, and say so in the pull
   request, pointing to the build attestations and the signed checksums.

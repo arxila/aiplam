@@ -722,7 +722,8 @@ aiplam profile add <profile> (--agent A | --folder K:F...)        # create a pro
 aiplam profile enable|disable|switch <profile>[,<profile>...]     # choose the profiles linked
 ```
 
-Run `aiplam <command> --help` for the full details of each command.
+Run `aiplam <command> --help` for the full details of each command, and `aiplam` (or `aiplam --help`) for this
+overview.
 
 **Common options:**
 
