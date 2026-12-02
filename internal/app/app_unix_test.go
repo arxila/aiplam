@@ -21,10 +21,16 @@
 package app
 
 import (
+	"bytes"
+	"errors"
 	"os"
+	"os/exec"
+	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"arxila.io/aiplam/internal/config"
 )
@@ -76,4 +82,94 @@ func TestConfigurationPipes(t *testing.T) {
 		}
 		e.mustFail(ExitFailure, []string{"it is not a regular file"}, "status")
 	}
+}
+
+// interrupter is an output that calls do when the first link is printed as made.
+type interrupter struct {
+	bytes.Buffer
+	do func()
+}
+
+func (w *interrupter) Write(p []byte) (int, error) {
+	n, err := w.Buffer.Write(p)
+	if do := w.do; do != nil && strings.Contains(w.String(), "  + ") {
+		w.do = nil
+		do()
+	}
+	return n, err
+}
+
+// TestInterruptedCommandsComplete checks that a command interrupted while it makes links is completed, and says so.
+func TestInterruptedCommandsComplete(t *testing.T) {
+	for _, sig := range []syscall.Signal{syscall.SIGINT, syscall.SIGTERM} {
+		e := newEnv(t)
+		e.mustRun(ExitOK, "init", "-u", "-a", "standard")
+		pb := e.playbook("p", "x-a", "x-b", "x-c")
+		// The test gets the signal too, so that it goes on even if aiplam did not handle it.
+		got := make(chan os.Signal, 1)
+		signal.Notify(got, sig)
+		var errOut bytes.Buffer
+		out := &interrupter{do: func() {
+			if err := syscall.Kill(os.Getpid(), sig); err != nil {
+				t.Error(err)
+			}
+			<-got
+			time.Sleep(100 * time.Millisecond) // for aiplam to notice it
+		}}
+		e.app.Stdout, e.app.Stderr = out, &errOut
+		code := e.app.Run([]string{"add", "x", pb, "-u"})
+		signal.Stop(got)
+		const msg = "interrupted: the command was completed"
+		if code != ExitOK || out.do != nil || !strings.Contains(errOut.String(), msg) {
+			t.Errorf("%v: exit %d\n%s%s", sig, code, out, &errOut)
+		}
+		for _, skill := range []string{"x-a", "x-b", "x-c"} {
+			e.assertLink(filepath.Join(e.homeSkills(), skill), filepath.Join(pb, "skills", skill))
+		}
+		if n := len(e.profile(e.home, "default").Playbooks); n != 1 {
+			t.Errorf("%v: %d playbooks registered", sig, n)
+		}
+		if _, errOut := e.mustRun(ExitOK, "status", "-u"); strings.Contains(errOut, "interrupted") {
+			t.Errorf("%v: the interruption is told again:\n%s", sig, errOut)
+		}
+	}
+}
+
+// TestSecondInterruptionStops checks that a second interruption stops aiplam at once. It runs itself, interrupted
+// twice.
+func TestSecondInterruptionStops(t *testing.T) {
+	const child = "AIPLAM_TEST_INTERRUPTED_TWICE"
+	if os.Getenv(child) == "" {
+		self, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(self, "-test.run=^TestSecondInterruptionStops$")
+		cmd.Env = append(os.Environ(), child+"=1", "TMPDIR="+t.TempDir())
+		out, err := cmd.CombinedOutput()
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) {
+			t.Fatalf("it was not stopped (%v):\n%s", err, out)
+		}
+		status, ok := exit.Sys().(syscall.WaitStatus)
+		if !ok || !status.Signaled() || status.Signal() != syscall.SIGTERM {
+			t.Fatalf("it was not stopped by the signal (%v):\n%s", err, out)
+		}
+		if !strings.Contains(string(out), "first one survived") {
+			t.Fatalf("it was stopped by the first interruption:\n%s", out)
+		}
+		return
+	}
+	// Stopped, it cannot remove its temporary folder: it is in one of the test that runs it.
+	e := newEnv(t)
+	e.mustRun(ExitOK, "init", "-u", "-a", "standard")
+	e.app.Stderr = &bytes.Buffer{}
+	e.app.Stdout = &interrupter{do: func() {
+		_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+		time.Sleep(200 * time.Millisecond)
+		_, _ = os.Stdout.WriteString("first one survived\n")
+		_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
+		time.Sleep(10 * time.Second)
+	}}
+	e.app.Run([]string{"add", "x", e.playbook("p", "x-a"), "-u"})
 }

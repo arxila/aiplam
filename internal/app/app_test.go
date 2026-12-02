@@ -2746,3 +2746,181 @@ func needFileLinks(t *testing.T) {
 		t.Skip("links to files need developer mode or administrator rights on Windows")
 	}
 }
+
+// snapshot returns everything in dir: each file with its content, each link with where it leads, and each folder.
+func (e *env) snapshot(dir string) string {
+	e.t.Helper()
+	var b strings.Builder
+	var walk func(dir string)
+	walk = func(dir string) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		for _, entry := range entries {
+			path := filepath.Join(dir, entry.Name())
+			state, target, err := fsutil.Inspect(path)
+			switch {
+			case err != nil:
+				e.t.Fatal(err)
+			case state == fsutil.Link:
+				fmt.Fprintf(&b, "%s -> %s\n", path, target)
+			case entry.IsDir():
+				fmt.Fprintf(&b, "%s/\n", path)
+				walk(path)
+			case entry.Name() == lockName: // locked or not, it cannot always be read on Windows
+			default:
+				data, err := os.ReadFile(path)
+				if err != nil {
+					e.t.Fatal(err)
+				}
+				fmt.Fprintf(&b, "%s: %q\n", path, data)
+			}
+		}
+	}
+	walk(dir)
+	return b.String()
+}
+
+// TestFailedSavesAreUndone checks that, when the configuration cannot be saved once the links were changed, everything
+// is left as it was: the links, the folders made or removed for them, and the profiles already saved.
+func TestFailedSavesAreUndone(t *testing.T) {
+	const undone = "the link changes were undone and "
+	const notRegistered, registered = "the playbook was not registered", "the playbook is still registered"
+	const notChanged = undone + "the enabled profiles were not changed"
+	for _, c := range []struct {
+		name, fails, msg string // fails is the profile that cannot be saved, or the configuration when empty
+		args             []string
+	}{
+		{"add", "a", undone + notRegistered, []string{"add", "n", "N", "-p", "a"}},
+		{"add to two", "b", undone + notRegistered, []string{"add", "n", "N", "-p", "a,b"}},
+		{"add, not enabled", "c", notRegistered, []string{"add", "n", "N", "-p", "c"}},
+		{"remove", "a", undone + registered, []string{"remove", "x", "-p", "a"}},
+		{"remove from two", "b", undone + registered, []string{"remove", "x", "-p", "a,b"}},
+		{"remove, not enabled", "c", registered, []string{"remove", "x", "-p", "c"}},
+		{"enable", "", notChanged, []string{"profile", "enable", "c"}},
+		{"disable", "", notChanged, []string{"profile", "disable", "b"}},
+		{"switch", "", notChanged, []string{"profile", "switch", "c"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			e := newEnv(t)
+			project := e.mkdir(filepath.Join(e.root, "project"))
+			e.mustRun(ExitOK, "init", project, "-f", "skills:a/skills", "-p", "a")
+			e.app.Cwd = project
+			e.mustRun(ExitOK, "profile", "add", "b", "-f", "skills:b/skills")
+			e.mustRun(ExitOK, "profile", "add", "c", "-f", "skills:c/skills")
+			e.mustRun(ExitOK, "profile", "enable", "b")
+			e.mustRun(ExitOK, "add", "x", e.playbook("X", "x-1"), "-p", "a,b,c")
+			newPlaybook := e.playbook("N", "n-1", "n-2")
+			for i, arg := range c.args {
+				if arg == "N" {
+					c.args[i] = newPlaybook
+				}
+			}
+			before := e.snapshot(project)
+
+			// A folder where the temporary file of the save must go makes it fail.
+			file := config.ConfigFile(project)
+			if c.fails != "" {
+				file = config.ProfileFile(project, c.fails)
+			}
+			blocked := fmt.Sprintf("%s.%d.tmp", file, os.Getpid())
+			e.mkdir(filepath.Join(blocked, "x"))
+			e.mustFail(ExitFailure, []string{c.msg}, c.args...)
+			if err := os.RemoveAll(blocked); err != nil {
+				t.Fatal(err)
+			}
+			if after := e.snapshot(project); after != before {
+				t.Errorf("not as it was. Before:\n%s\nafter:\n%s", before, after)
+			}
+
+			// Nothing else was in the way.
+			e.mustRun(ExitOK, c.args...)
+			if after := e.snapshot(project); after == before {
+				t.Error("the command changes nothing")
+			}
+			e.mustRun(ExitOK, "status")
+		})
+	}
+}
+
+// TestSelectPlaybook checks which registered playbook update and remove act on, for each way to designate one, and that
+// nothing is changed when it designates none, or several.
+func TestSelectPlaybook(t *testing.T) {
+	e := newEnv(t)
+	e.mustRun(ExitOK, "init", "-u", "-a", "standard")
+	p1, p2 := e.playbook("p1", "x-a", "y-c"), e.playbook("p2", "x-b")
+	other := e.mkdir(filepath.Join(e.root, "other"))
+	e.mustRun(ExitOK, "add", "x", p1)
+	e.mustRun(ExitOK, "add", "x", p2)
+	e.mustRun(ExitOK, "add", "y", p1)
+	for _, dir := range []string{p1, p2} {
+		e.skill(filepath.Join(dir, "skills"), "x-new-"+filepath.Base(dir))
+	}
+	e.skill(filepath.Join(p1, "skills"), "y-new")
+	before := e.snapshot(e.home)
+	for _, command := range []string{"update", "remove"} {
+		for _, c := range []struct {
+			args []string
+			msg  string
+		}{
+			{[]string{"x"}, "several playbooks of profile 'default' match 'x' (x@p1, x@p2); give an id"},
+			{[]string{p1}, "are registered for playbook folder"},
+			{[]string{"z"}, "no playbook of profile 'default' is registered with name, id or playbook folder 'z'"},
+			{[]string{"x@p3"}, "is registered with name, id or playbook folder 'x@p3'"},
+			{[]string{other}, "is registered with name, id or playbook folder"},
+			{[]string{"x", other}, "no playbook of profile 'default' named 'x' is registered for playbook folder"},
+			{[]string{"y", p2}, "no playbook of profile 'default' named 'y' is registered for playbook folder"},
+			{[]string{"x@p1", p1}, "no playbook of profile 'default' named 'x@p1' is registered"},
+		} {
+			e.mustFail(ExitFailure, []string{c.msg}, append([]string{command, "-u"}, c.args...)...)
+		}
+		e.mustFail(ExitUsage, []string{"too many arguments"}, command, "-u", "x", p1, p2)
+	}
+	e.mustFail(ExitUsage, []string{"remove needs a name, id or playbook folder"}, "remove", "-u")
+	e.app.Cwd = p1
+	e.mustFail(ExitFailure, []string{"several playbooks of profile 'default' are registered for the current folder " +
+		"(x@p1, y)"}, "update", "-u")
+	e.app.Cwd = other
+	e.mustFail(ExitFailure, []string{"no playbook of profile 'default' is registered for the current folder"}, "update",
+		"-u")
+	if after := e.snapshot(e.home); after != before {
+		t.Fatalf("something changed. Before:\n%s\nafter:\n%s", before, after)
+	}
+
+	// Each one is updated, and removed, alone.
+	linked := func() string {
+		entries, err := os.ReadDir(e.homeSkills())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var names []string
+		for _, entry := range entries {
+			names = append(names, entry.Name())
+		}
+		return strings.Join(names, " ")
+	}
+	e.app.Cwd = p2
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"update", "x", p2}, "x-a x-b x-new-p2 y-c"},
+		{[]string{"update", "y", "../p1"}, "x-a x-b x-new-p2 y-c y-new"},
+		{[]string{"update", "x@p1"}, "x-a x-b x-new-p1 x-new-p2 y-c y-new"},
+		{[]string{"remove", "x", p1}, "x-b x-new-p2 y-c y-new"},
+		{[]string{"update", "x"}, "x-b x-new-p2 y-c y-new"}, // now the only one with that name
+		{[]string{"update"}, "x-b x-new-p2 y-c y-new"},
+		{[]string{"remove", p1}, "x-b x-new-p2"}, // and the only one with that folder
+	} {
+		e.mustRun(ExitOK, append(c.args, "-u")...)
+		if got := linked(); got != c.want {
+			t.Fatalf("%v: linked %q, want %q", c.args, got, c.want)
+		}
+	}
+	e.mustRun(ExitOK, "remove", "x", ".", "-u")
+	e.assertMissing(e.homeSkills())
+	if n := len(e.profile(e.home, "default").Playbooks); n != 0 {
+		t.Fatalf("%d playbooks registered", n)
+	}
+}
