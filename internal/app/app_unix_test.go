@@ -25,6 +25,8 @@ import (
 	"path/filepath"
 	"syscall"
 	"testing"
+
+	"arxila.io/aiplam/internal/config"
 )
 
 // TestFailedInitRemovesItsFolder checks that an init that fails after creating the .aiplam folder removes it, so that
@@ -55,5 +57,23 @@ func TestFailedInitRemovesItsFolder(t *testing.T) {
 	e.mustRun(ExitFailure, "init", project, "-a", "claude")
 	if _, err := os.Stat(dir); err != nil {
 		t.Fatalf("the .aiplam folder that was there before was removed: %v", err)
+	}
+}
+
+// TestConfigurationPipes checks that a pipe in the place of a configuration file is refused, instead of waiting for
+// something to be written to it.
+func TestConfigurationPipes(t *testing.T) {
+	e := newEnv(t)
+	project := e.mkdir(filepath.Join(e.root, "project"))
+	e.mustRun(ExitOK, "init", project, "-a", "standard")
+	e.app.Cwd = project
+	for _, file := range []string{config.ProfileFile(project, "default"), config.ConfigFile(project)} {
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
+		if err := syscall.Mkfifo(file, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		e.mustFail(ExitFailure, []string{"it is not a regular file"}, "status")
 	}
 }

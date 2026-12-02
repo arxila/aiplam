@@ -551,10 +551,30 @@ func SameProfile(managed, a, b string) bool {
 	return errA == nil && errB == nil && os.SameFile(fa, fb)
 }
 
+// readFile reads a configuration file. It returns an error that is os.ErrNotExist only when nothing is at its path: not
+// for a link that leads nowhere, which must be repaired. What is not a file (a folder, or a pipe, whose reading could
+// wait forever) is refused without opening it.
+func readFile(file string) ([]byte, error) {
+	info, err := os.Stat(file)
+	if errors.Is(err, os.ErrNotExist) {
+		if _, lerr := os.Lstat(file); lerr == nil {
+			return nil, errors.New("it is a link that leads nowhere")
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	// Not !IsRegular: on Windows, files with reparse points (as of cloud storage) may be irregular, but can be read.
+	if info.Mode()&(os.ModeDir|os.ModeNamedPipe|os.ModeSocket|os.ModeDevice) != 0 {
+		return nil, errors.New("it is not a regular file")
+	}
+	return os.ReadFile(file)
+}
+
 // LoadConfig reads and parses the aiplam configuration file. It returns ErrNotInitialized when the file does not
 // exist. Use Validate for semantic checks.
 func LoadConfig(managed string) (*Config, error) {
-	data, err := os.ReadFile(ConfigFile(managed))
+	data, err := readFile(ConfigFile(managed))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, ErrNotInitialized
 	}
@@ -571,7 +591,7 @@ func LoadConfig(managed string) (*Config, error) {
 // LoadProfile reads and parses a profile's file. It returns ErrNoProfile when the file does not exist. Use Validate
 // for semantic checks.
 func LoadProfile(managed, profile string) (*Profile, error) {
-	data, err := os.ReadFile(ProfileFile(managed, profile))
+	data, err := readFile(ProfileFile(managed, profile))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, ErrNoProfile
 	}

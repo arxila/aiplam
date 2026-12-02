@@ -24,6 +24,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 )
 
@@ -56,7 +57,7 @@ func Inspect(path string) (LinkState, string, error) {
 	}
 	target, err := os.Readlink(path)
 	if err != nil {
-		if notReparsePoint(fi) {
+		if notReparsePoint(fi, err) {
 			return NotLink, "", nil
 		}
 		return Link, "", err
@@ -106,16 +107,26 @@ func isLink(path string) bool {
 	if err != nil || !isLinkMode(fi.Mode()) {
 		return false
 	}
-	if _, err := os.Readlink(path); err != nil && notReparsePoint(fi) {
+	if _, err := os.Readlink(path); err != nil && notReparsePoint(fi, err) {
 		return false
 	}
 	return true
 }
 
-// notReparsePoint reports whether fi, of a file whose link target cannot be read, is not a link at all: on Windows, an
-// irregular file that is not a readable reparse point (for example a deduplicated file).
-func notReparsePoint(fi os.FileInfo) bool {
-	return runtime.GOOS == "windows" && fi.Mode()&os.ModeSymlink == 0
+// notReparsePoint reports whether fi, of a file whose link target cannot be read for err, is not a link at all: on
+// Windows, an irregular file that is not a reparse point, or is one of another kind than links (for example a file of
+// a cloud storage folder). Any other error is of a link that cannot be read.
+func notReparsePoint(fi os.FileInfo, err error) bool {
+	return runtime.GOOS == "windows" && fi.Mode()&os.ModeSymlink == 0 && notLinkError(err)
+}
+
+// errorNotAReparsePoint is the Windows error of reading the target of something that is not a reparse point.
+const errorNotAReparsePoint = syscall.Errno(4390)
+
+// notLinkError reports whether err, from os.Readlink on Windows, tells that what it read is not a link: Go returns
+// ENOENT (which is none of Windows' own errors) for the reparse points that are not links.
+func notLinkError(err error) bool {
+	return errors.Is(err, syscall.ENOENT) || errors.Is(err, errorNotAReparsePoint)
 }
 
 // isSeparator reports whether r is a path separator.

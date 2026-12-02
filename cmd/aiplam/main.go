@@ -29,12 +29,16 @@ import (
 )
 
 func main() {
+	os.Exit(run())
+}
+
+// run runs the command and returns its exit code. The consoles are restored even when it panics.
+func run() int {
+	defer term.Restore()
 	a, err := app.New()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
-		os.Exit(app.ExitFailure)
+		return app.ExitFailure
 	}
-	code := a.Run(os.Args[1:])
-	term.Restore()
-	os.Exit(code)
+	return a.Run(os.Args[1:])
 }

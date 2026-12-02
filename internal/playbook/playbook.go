@@ -354,11 +354,17 @@ func (p Plan) Changes() []Action {
 // changes returns the indexes of the actions that would change something, in the order of Changes.
 func (p Plan) changes() []int {
 	var out []int
-	for _, kind := range []ActionKind{Remove, Create} {
-		for i, a := range p.Actions {
-			if a.Kind == kind {
-				out = append(out, i)
-			}
+	for i, a := range p.Actions {
+		if a.Kind == Remove {
+			out = append(out, i)
+		}
+	}
+	// The deepest links first: one may be reached through a link to a folder that is removed too.
+	depth := func(i int) int { return strings.Count(p.Actions[i].Link, string(filepath.Separator)) }
+	slices.SortStableFunc(out, func(i, j int) int { return depth(j) - depth(i) })
+	for i, a := range p.Actions {
+		if a.Kind == Create {
+			out = append(out, i)
 		}
 	}
 	return out
@@ -377,6 +383,7 @@ func (p Plan) filter(kind ActionKind) []Action {
 // want is a link that a playbook wants.
 type want struct {
 	source string
+	kind   string
 	entry  Entry
 }
 
@@ -385,7 +392,8 @@ type want struct {
 // never touched. For the playbooks in scope:
 //   - their links in from that to does not want any more (with the same artifact) are removed;
 //   - their links in to are created, or kept when they already belong to them in from (a link that a playbook
-//     leaving wants to keep for a playbook arriving, with the same artifact, is kept too);
+//     leaving wants to keep for a playbook arriving, with the same artifact, is kept too, when that playbook
+//     owns it, see Owns);
 //   - every link belongs to exactly one playbook of one profile, so a link that to wants more than once, or that
 //     already exists without belonging to the playbook (whatever it points to), is a conflict, as is the same playbook
 //     in two profiles of to whose target folders overlap (see overlap); with target folders apart, each profile links
@@ -423,7 +431,7 @@ func Transition(from, to []Group, scope map[Key]bool) (Plan, error) {
 				}
 				for _, it := range its {
 					k := key(t.Dir, it.Name)
-					wants[k] = append(wants[k], want{source: it.Source, entry: e})
+					wants[k] = append(wants[k], want{source: it.Source, kind: t.Kind, entry: e})
 					if !scope[e.Key()] {
 						plan.watched = append(plan.watched, Action{Kind: Keep, Artifact: t.Kind, Name: it.Name,
 							Link: filepath.Join(t.Dir, it.Name), Source: it.Source, Stop: t.Stop, Playbook: e.Label(),
@@ -565,7 +573,9 @@ func Transition(from, to []Group, scope map[Key]bool) (Plan, error) {
 					}
 					keep := false
 					for _, w := range wants[k] {
-						if sameFolder(w.source, current) {
+						// Only if that playbook would take the link for its own: another link to the same artifact is
+						// replaced, or it would be left behind by that playbook's removal.
+						if sameFolder(w.source, current) && w.entry.Owns(w.kind, name, current) {
 							keep = true
 							if scope[w.entry.Key()] {
 								transferred[k] = true
@@ -865,6 +875,20 @@ func Apply(plan Plan, report func(Action)) error {
 	if err := stillApart(plan.apart); err != nil {
 		return err
 	}
+	// The links that stay and are there now: none may be lost with a link that is removed.
+	var there []*Action
+	if len(plan.filter(Remove)) > 0 {
+		for i := range plan.Actions {
+			if a := &plan.Actions[i]; a.Kind == Keep && reached(a) {
+				there = append(there, a)
+			}
+		}
+		for i := range plan.watched {
+			if w := &plan.watched[i]; reached(w) {
+				there = append(there, w)
+			}
+		}
+	}
 	var done []Action
 	for _, i := range plan.changes() {
 		a := &plan.Actions[i]
@@ -905,6 +929,18 @@ func Apply(plan Plan, report func(Action)) error {
 			report(*a)
 		}
 	}
+	for _, a := range there {
+		if reached(a) {
+			continue
+		}
+		err := fmt.Errorf("%s, a link of playbook %s, would no longer be there: it is reached through a link that this "+
+			"command removes", a.Link, a.Playbook)
+		if rerr := Revert(done); rerr != nil {
+			return fmt.Errorf("%w; undoing the changes already made also failed: %v", err, rerr)
+		}
+		return fmt.Errorf("%w; the changes already made were undone (disable the profile of that playbook, or remove "+
+			"it, first or at the same time)", err)
+	}
 	// Once all are made, each link made, and each one kept, is checked again: a link made may have changed where
 	// another one leads.
 	var check []*Action
@@ -944,6 +980,12 @@ func Apply(plan Plan, report func(Action)) error {
 		return fmt.Errorf("%w; the changes already made were undone", err)
 	}
 	return nil
+}
+
+// reached reports whether the link of a (Keep) action is there, leading to its source.
+func reached(a *Action) bool {
+	state, current, err := fsutil.Inspect(a.Link)
+	return err == nil && state == fsutil.Link && sameLink(current, a.Source)
 }
 
 // stillApart fails when two target folders that must stay apart (of one profile, or of two profiles that register the

@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 
@@ -350,7 +351,8 @@ func (a *App) cmdAdd(args []string) error {
 			}
 			if fsutil.SamePath(e.Dir, folder) {
 				return fmt.Errorf("playbook '%s' is already registered for playbook folder '%s' in profile '%s' (id %s); "+
-					"use '%s'", name, a.pretty(folder), s.name, e.ID, a.withProfile(st, s.name, "update "+e.ID))
+					"use '%s'", name, a.pretty(folder), s.name, e.ID,
+					a.withProfile(st, s.name, "update "+shellArg(runtime.GOOS, e.ID)))
 			}
 			if fsutil.SameName(filepath.Base(e.Dir), filepath.Base(folder)) {
 				return fmt.Errorf("a playbook named '%s' is already registered in profile '%s' for playbook folder '%s', "+
@@ -440,17 +442,17 @@ func (a *App) cmdAdd(args []string) error {
 // and returns how many there are in all.
 func (a *App) printSources(s *profileState, e playbook.Entry) int {
 	total := 0
-	for _, t := range s.targets {
-		dir := e.SourceDir(t.Kind)
+	for _, kind := range s.prof.Targets.Kinds() { // once each, even with several target folders
+		dir := e.SourceDir(kind)
 		what := "not found"
 		if _, err := os.Stat(dir); err == nil && !fsutil.IsDir(dir) {
 			what = "not a folder"
 		} else if fsutil.IsDir(dir) {
-			items, _ := playbook.Items(e, t.Kind)
+			items, _ := playbook.Items(e, kind)
 			what = fmt.Sprintf("%d artifact(s)", len(items))
 			total += len(items)
 		}
-		a.printf("    %s: %s, format '%s': %s\n", t.Kind, a.pretty(dir), e.Format(t.Kind), what)
+		a.printf("    %s: %s, format '%s': %s\n", kind, a.pretty(dir), e.Format(kind), what)
 	}
 	return total
 }

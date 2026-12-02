@@ -394,3 +394,19 @@ func symlink(t *testing.T, oldname, newname string) error {
 	}
 	return err
 }
+
+// TestNotLinkError checks which errors of reading a link's target, on Windows, tell that it is not a link: an access or
+// sharing error does not.
+func TestNotLinkError(t *testing.T) {
+	for err, want := range map[error]bool{
+		syscall.ENOENT:       true,
+		syscall.Errno(4390):  true,
+		syscall.Errno(5):     false, // ERROR_ACCESS_DENIED
+		syscall.Errno(32):    false, // ERROR_SHARING_VIOLATION
+		errors.New("others"): false,
+	} {
+		if got := notLinkError(&os.PathError{Op: "readlink", Path: "x", Err: err}); got != want {
+			t.Errorf("notLinkError(%v) = %v, want %v", err, got, want)
+		}
+	}
+}

@@ -322,6 +322,7 @@ func TestInit(t *testing.T) {
 }
 
 func TestAddAndMappings(t *testing.T) {
+	needFileLinks(t)
 	e := newEnv(t)
 	e.mustRun(ExitOK, "init", "-u", "-a", "claude")
 	pb := e.playbook("pb", "x-a", "x-b", "y-c")
@@ -486,6 +487,7 @@ func TestCollisions(t *testing.T) {
 }
 
 func TestUpdateAndRemove(t *testing.T) {
+	needFileLinks(t)
 	e := newEnv(t)
 	project := e.mkdir(filepath.Join(e.home, "project"))
 	e.mustRun(ExitOK, "init", project, "-f", "skills:ai/agents/skills,notes:ai/notes")
@@ -788,6 +790,7 @@ func TestUnignoredLinksThroughFolderLink(t *testing.T) {
 // TestUnignoredLinksOutsideManagedFolder checks that links outside the managed folder, but inside its git repository
 // (under %APPDATA%, when the repository holds it), are reported, with lines for the repository's .gitignore.
 func TestUnignoredLinksOutsideManagedFolder(t *testing.T) {
+	needFileLinks(t)
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not available")
 	}
@@ -1999,6 +2002,19 @@ func TestQuotedHintsAndGitNote(t *testing.T) {
 		}
 	}
 
+	for _, c := range []struct{ goos, arg, want string }{
+		{"linux", "x@pb", "x@pb"},
+		{"linux", "x@my pb", `"x@my pb"`},
+		{"linux", "x@a$b", `"x@a\$b"`},
+		{"windows", "x@pb", "x@pb"},
+		{"windows", "x@my pb", `"x@my pb"`},
+		{"windows", "x@a$b", "'x@a$b'"},
+	} {
+		if got := shellArg(c.goos, c.arg); got != c.want {
+			t.Errorf("shellArg(%s, %q) = %s, want %s", c.goos, c.arg, got, c.want)
+		}
+	}
+
 	e.mustFail(ExitUsage, []string{"unknown command: nope", "Run 'aiplam --help' for the commands."}, "help", "nope")
 	_, errOut := e.mustRun(ExitUsage, "help", "nope")
 	if contains(errOut, "Getting started") {
@@ -2066,6 +2082,7 @@ func TestFileLinksNotAllowed(t *testing.T) {
 	e.mustRun(ExitOK, "profile", "disable", "other")
 
 	// Once links to files can be created: status shows what to update, and update links them.
+	needFileLinks(t)
 	allowed = true
 	e.mustFail(ExitFailure, []string{"'aiplam update x' would link ~/.claude/agents/x-rev.md", "2 item(s)"}, "status")
 	out, errOut := e.mustRun(ExitOK, "update", "x")
@@ -2120,6 +2137,7 @@ func (e *env) git(dir string, args ...string) {
 // TestUnignoredLinks checks that, in a git repository, the links that git does not ignore are reported (as warnings,
 // with the lines to add to .gitignore, and those already committed), and that .gitignore is never written.
 func TestUnignoredLinks(t *testing.T) {
+	needFileLinks(t)
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not available")
 	}
@@ -2228,6 +2246,7 @@ func TestGitignorePattern(t *testing.T) {
 // would also make git ignore other things in its target folder: a format of only wildcards (such as the skills of the
 // modules of a monorepo, linked with their own names), or one matching something there that is not a playbook's link.
 func TestUnignoredLinksOwnNames(t *testing.T) {
+	needFileLinks(t)
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git is not available")
 	}
@@ -2388,6 +2407,7 @@ func TestSamePlaybookForSeveralAgents(t *testing.T) {
 // TestTargetFolderLists checks a custom profile with several target folders for a kind: each artifact is linked into
 // all of them, git warnings name the links of each, and unlinking removes them all, with the folders left empty.
 func TestTargetFolderLists(t *testing.T) {
+	needFileLinks(t)
 	_, err := exec.LookPath("git")
 	git := err == nil // without git, the rest is checked all the same
 	e := newEnv(t)
@@ -2584,5 +2604,145 @@ func TestDisableProfileWithOverlappingTargets(t *testing.T) {
 	e.mustRun(ExitOK, "profile", "remove", "two")
 	if config.ProfileExists(project, "two") {
 		t.Fatal("profile two was not removed")
+	}
+}
+
+// TestSwitchReplacesLinksNotOwned checks that a switch to a profile that maps another folder of the same playbook, with
+// links to the same artifacts, leaves the new profile's own links, not those of the one before.
+func TestSwitchReplacesLinksNotOwned(t *testing.T) {
+	e := newEnv(t)
+	project := e.mkdir(filepath.Join(e.root, "project"))
+	pb := e.mkdir(filepath.Join(project, "pb"))
+	e.mkdir(filepath.Join(pb, "real", "x-s"))
+	for _, dir := range []string{"a", "b"} {
+		e.mkdir(filepath.Join(pb, dir))
+		if err := symlink(t, filepath.Join("..", "real", "x-s"), filepath.Join(pb, dir, "x-s")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e.mustRun(ExitOK, "init", project, "-f", "skills:links", "-p", "one,two")
+	e.app.Cwd = project
+	e.mustRun(ExitOK, "profile", "switch", "one")
+	e.mustRun(ExitOK, "add", "x", pb, "-f", "skills:a", "-p", "one")
+	e.mustRun(ExitOK, "add", "x", pb, "-f", "skills:b", "-p", "two")
+	e.mustRun(ExitOK, "profile", "switch", "two")
+	out, _ := e.mustRun(ExitOK, "list")
+	if !contains(out, "x-s") {
+		t.Fatalf("list:\n%s", out)
+	}
+	e.mustRun(ExitOK, "status")
+	e.mustRun(ExitOK, "profile", "disable", "two")
+	e.assertMissing(filepath.Join(project, "links", "x-s"))
+}
+
+// TestRemovalKeepsOtherLinksReachable checks that a link to a folder is not removed when the target folder of a profile
+// that stays enabled is reached through it, and that both can be removed together.
+func TestRemovalKeepsOtherLinksReachable(t *testing.T) {
+	e := newEnv(t)
+	project := e.mkdir(filepath.Join(e.root, "project"))
+	inner := e.mkdir(filepath.Join(project, "x", "skills", "x-s", "inner"))
+	e.mkdir(filepath.Join(project, "y", "skills", "y-s"))
+	e.mustRun(ExitOK, "init", project, "-f", "skills:links", "-p", "one")
+	e.app.Cwd = project
+	e.mustRun(ExitOK, "add", "x", filepath.Join(project, "x"))
+	e.mustRun(ExitOK, "profile", "add", "two", "-f", "skills:links/x-s/inner")
+	e.mustRun(ExitOK, "add", "y", filepath.Join(project, "y"), "-p", "two")
+	e.mustRun(ExitOK, "profile", "enable", "two")
+	link := filepath.Join(project, "links", "x-s")
+	e.mustFail(ExitFailure, []string{"would no longer be there", "undone"}, "profile", "disable", "one")
+	e.assertLink(link, filepath.Join(project, "x", "skills", "x-s"))
+	if got := e.enabled(project); !strings.Contains(got, "one") {
+		t.Fatalf("enabled: %s", got)
+	}
+	e.mustRun(ExitOK, "status")
+	e.mustRun(ExitOK, "profile", "disable", "one", "two")
+	e.assertMissing(link)
+	e.assertMissing(filepath.Join(inner, "y-s"))
+}
+
+// TestStatusReportsUnreadableTargets checks that status does not say that everything is up to date when it cannot read
+// a target folder, of an enabled profile or not, and that it reports each one once.
+func TestStatusReportsUnreadableTargets(t *testing.T) {
+	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+		t.Skip("needs a folder the current user cannot read")
+	}
+	e := newEnv(t)
+	project := e.mkdir(filepath.Join(e.root, "project"))
+	e.mustRun(ExitOK, "init", project, "-f", "skills:a", "-p", "one")
+	e.app.Cwd = project
+	e.mustRun(ExitOK, "profile", "add", "two", "-f", "skills:b")
+	e.mustRun(ExitOK, "status") // missing target folders are fine
+	check := func(name string) {
+		t.Helper()
+		dir := e.mkdir(filepath.Join(project, name))
+		if err := os.Chmod(dir, 0); err != nil {
+			t.Fatal(err)
+		}
+		defer os.Chmod(dir, 0o755)
+		e.mustFail(ExitFailure, []string{"1 item(s) need attention"}, "status")
+	}
+	check("a")
+	check("b")
+	e.mustRun(ExitOK, "add", "x", e.playbook("pb", "x-s"))
+	check("a") // planning fails too
+}
+
+// TestHintsQuoteIDs checks that the ids in suggested commands are quoted when they need it.
+func TestHintsQuoteIDs(t *testing.T) {
+	e := newEnv(t)
+	project := e.mkdir(filepath.Join(e.root, "project"))
+	e.mustRun(ExitOK, "init", project, "-a", "standard")
+	e.app.Cwd = project
+	pb := e.playbook("my pb", "x-s")
+	e.mustRun(ExitOK, "add", "x", pb)
+	e.mustRun(ExitOK, "add", "x", e.playbook("other", "x-t"))
+	if err := fsutil.RemoveLink(filepath.Join(project, ".agents", "skills", "x-s")); err != nil {
+		t.Fatal(err)
+	}
+	e.mustFail(ExitFailure, []string{`'aiplam update "x@my pb"' would link`}, "status")
+	e.mustFail(ExitFailure, []string{`use 'aiplam update "x@my pb"'`}, "add", "x", pb)
+}
+
+// TestSourcesShownOncePerKind checks that a kind with several target folders shows its source once.
+func TestSourcesShownOncePerKind(t *testing.T) {
+	e := newEnv(t)
+	project := e.mkdir(filepath.Join(e.root, "project"))
+	e.mustRun(ExitOK, "init", project, "-f", "skills:a", "-f", "skills:b")
+	e.app.Cwd = project
+	added, _ := e.mustRun(ExitOK, "add", "x", e.playbook("pb", "x-s"))
+	shown, _ := e.mustRun(ExitOK, "profile", "show", "default")
+	for _, out := range []string{added, shown} {
+		if n := strings.Count(out, "format 'x-*'"); n != 1 {
+			t.Fatalf("the source is shown %d times:\n%s", n, out)
+		}
+	}
+}
+
+// TestDanglingConfigurationLinks checks that configuration files that are links leading nowhere are reported as such,
+// not as missing.
+func TestDanglingConfigurationLinks(t *testing.T) {
+	e := newEnv(t)
+	project := e.mkdir(filepath.Join(e.root, "project"))
+	e.mustRun(ExitOK, "init", project, "-a", "standard")
+	e.app.Cwd = project
+	for _, file := range []string{config.ProfileFile(project, "default"), config.ConfigFile(project)} {
+		if err := os.Remove(file); err != nil {
+			t.Fatal(err)
+		}
+		if err := symlink(t, "nowhere", file); err != nil {
+			t.Fatal(err)
+		}
+		for _, command := range []string{"status", "list"} {
+			e.mustFail(ExitFailure, []string{filepath.Base(file), "it is a link that leads nowhere"}, command)
+		}
+	}
+}
+
+// needFileLinks skips the test where links to files cannot be created (Windows without developer mode or administrator
+// rights).
+func needFileLinks(t *testing.T) {
+	t.Helper()
+	if !fsutil.FileLinksAllowed() {
+		t.Skip("links to files need developer mode or administrator rights on Windows")
 	}
 }

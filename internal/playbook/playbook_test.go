@@ -204,6 +204,7 @@ func TestItemsFormats(t *testing.T) {
 }
 
 func TestTransitionAddUpdateRemove(t *testing.T) {
+	needFileLinks(t)
 	s := newSandbox(t)
 	s.skill("x-a")
 	s.skill("x-b")
@@ -605,6 +606,7 @@ func TestFailedApplyRemovesItsFolders(t *testing.T) {
 // TestRevertKeepsLinkType checks that undoing the removal of a broken link makes the same kind of link again (on
 // Windows, a symbolic link to a file or to a folder, whose target is missing: not a junction, nor the other kind).
 func TestRevertKeepsLinkType(t *testing.T) {
+	needFileLinks(t)
 	s := newSandbox(t)
 	artifact := s.file("pb/subagents/x-r.md")
 	skill := s.skill("x-a")
@@ -1303,5 +1305,14 @@ func TestLinkMadeLeadsTargetIntoConfiguration(t *testing.T) {
 				t.Fatalf("into %s: %s was left: %v", into, link, err)
 			}
 		}
+	}
+}
+
+// needFileLinks skips the test where links to files cannot be created (Windows without developer mode or administrator
+// rights).
+func needFileLinks(t *testing.T) {
+	t.Helper()
+	if !fsutil.FileLinksAllowed() {
+		t.Skip("links to files need developer mode or administrator rights on Windows")
 	}
 }

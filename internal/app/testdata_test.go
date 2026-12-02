@@ -28,6 +28,7 @@ import (
 
 // TestTestdataPlaybooks runs the scenarios described in testdata/README.md against copies of testdata/playbooks.
 func TestTestdataPlaybooks(t *testing.T) {
+	needFileLinks(t)
 	e := newEnv(t)
 	pbs := filepath.Join(e.home, "playbooks")
 	if err := os.CopyFS(pbs, os.DirFS(filepath.Join("..", "..", "testdata", "playbooks"))); err != nil {

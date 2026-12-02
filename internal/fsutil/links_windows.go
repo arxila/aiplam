@@ -43,9 +43,11 @@ func createLink(link, target string) error {
 		return createFileLink(link, target)
 	}
 	if onNetwork(target) {
-		if err := createDirSymlink(link, target); err != nil {
+		if err := createDirSymlink(link, target); errors.Is(err, windows.ERROR_PRIVILEGE_NOT_HELD) {
 			return fmt.Errorf("%w (links to folders on network shares are symbolic links, as junctions cannot lead "+
 				"there, and on Windows they need developer mode or administrator rights)", err)
+		} else if err != nil {
+			return err
 		}
 		return nil
 	}
@@ -102,12 +104,31 @@ func restoreLink(link, target string, kind LinkKind) error {
 	return createLink(link, target)
 }
 
-// createDirSymlink creates a symbolic link to a folder, with a target relative to the link's folder when possible,
-// even when the target does not exist (os.Symlink would then make a link to a file).
+// createDirSymlink creates a symbolic link to a folder (see symlinkTarget), even when the target does not exist
+// (os.Symlink would then make a link to a file).
 func createDirSymlink(link, target string) error {
-	if rel, err := filepath.Rel(Canonical(filepath.Dir(link)), linkTarget(target)); err == nil {
-		target = rel
+	return createSymlink(link, symlinkTarget(link, target), windows.SYMBOLIC_LINK_FLAG_DIRECTORY)
+}
+
+// symlinkTarget returns what a symbolic link at link holds to lead to target: a path relative to the link's folder when
+// possible; but an absolute one when the link's folder is reached through a junction, as Windows would take a relative
+// one from the junction's own folder, so that the link would not work when reached by another path (see Resolve).
+func symlinkTarget(link, target string) string {
+	target = linkTarget(target)
+	dir := Canonical(filepath.Dir(link)) // with symbolic links resolved, but not junctions
+	if resolved, err := Resolve(dir); err != nil || !SamePath(resolved, dir) {
+		return target
 	}
+	if rel, err := filepath.Rel(dir, target); err == nil {
+		return rel
+	}
+	return target
+}
+
+// createSymlink creates a symbolic link that holds target as given. Unlike os.Symlink, which tries again without it
+// after any failure, so that a missing privilege hides the error there was, it only does without the flag for developer
+// mode when Windows does not know it (before Windows 10 1703).
+func createSymlink(link, target string, flags uint32) error {
 	from, err := windows.UTF16PtrFromString(link)
 	if err != nil {
 		return err
@@ -116,8 +137,10 @@ func createDirSymlink(link, target string) error {
 	if err != nil {
 		return err
 	}
-	err = windows.CreateSymbolicLink(from, to, windows.SYMBOLIC_LINK_FLAG_DIRECTORY|
-		symbolicLinkFlagAllowUnprivilegedCreate)
+	err = windows.CreateSymbolicLink(from, to, flags|symbolicLinkFlagAllowUnprivilegedCreate)
+	if errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
+		err = windows.CreateSymbolicLink(from, to, flags)
+	}
 	if err != nil {
 		return &os.LinkError{Op: "symlink", Old: target, New: link, Err: err}
 	}
@@ -134,20 +157,18 @@ func fileLinksAllowed() bool {
 	if err := os.WriteFile(target, nil, 0o644); err != nil {
 		return true
 	}
-	err = os.Symlink("target", filepath.Join(dir, "link"))
+	err = createSymlink(filepath.Join(dir, "link"), "target", 0)
 	return !errors.Is(err, windows.ERROR_PRIVILEGE_NOT_HELD)
 }
 
-// createFileLink creates a symbolic link to a file, with a target relative to the link's folder when possible.
+// createFileLink creates a symbolic link to a file (see symlinkTarget).
 func createFileLink(link, target string) error {
-	if rel, err := filepath.Rel(Canonical(filepath.Dir(link)), linkTarget(target)); err == nil {
-		target = rel
-	}
-	if err := os.Symlink(target, link); err != nil {
+	err := createSymlink(link, symlinkTarget(link, target), 0)
+	if errors.Is(err, windows.ERROR_PRIVILEGE_NOT_HELD) {
 		return fmt.Errorf("%w (links to files, such as subagents or commands, are symbolic links, which on Windows "+
 			"need developer mode or administrator rights)", err)
 	}
-	return nil
+	return err
 }
 
 // createJunction creates a directory junction (an NTFS mount point reparse point), which, unlike a symbolic link,
@@ -162,7 +183,9 @@ func createJunction(link, target string) (err error) {
 	}
 	defer func() {
 		if err != nil {
-			_ = os.Remove(link)
+			if rerr := os.Remove(link); rerr != nil {
+				err = fmt.Errorf("%w; removing the folder made for it, %s, also failed: %v", err, link, rerr)
+			}
 		}
 	}()
 

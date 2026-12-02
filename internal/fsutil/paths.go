@@ -52,8 +52,10 @@ const maxLinkHops = 255
 // itself, one path element at a time, as filepath.EvalSymlinks does not follow junctions since Go 1.23, and applies
 // each '..' (in path, or in a link's target) as the system does: on Linux and macOS, to the folder reached so far,
 // which holds no links (never to the text of the path, where it would cancel a link before it); on Windows, which
-// reads paths and link targets as text first, to their text (see windowsText). It fails when an existing part cannot
-// be resolved (a link it cannot read, a loop of links, or a folder it cannot read).
+// reads paths and link targets as text first, to their text (see windowsText). Windows also takes a symbolic link's
+// relative target from the path that the link was reached by, with symbolic links followed but not junctions: below a
+// junction, '..' leaves the junction's own folder, not the one it leads to. It fails when an existing part cannot be
+// resolved (a link it cannot read, a loop of links, or a folder it cannot read).
 func Resolve(path string) (string, error) {
 	return resolve(path, false)
 }
@@ -67,10 +69,28 @@ func ResolveAsFar(path string) string {
 }
 
 func resolve(path string, asFar bool) (string, error) {
+	r := resolver{asFar: asFar}
+	resolved, missing, err := r.resolve(path)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(append([]string{normalized(resolved)}, missing...)...), nil
+}
+
+// resolver resolves a path (see Resolve), as far as it can be when asFar is set (see ResolveAsFar).
+type resolver struct {
+	asFar   bool
+	hops    int  // the links followed so far
+	stopped bool // with asFar, whether a part that cannot be resolved was found: the rest is kept as written
+}
+
+// resolve returns where path leads: a path that exists and holds no links, and the names below it that do not exist
+// (yet), or that are kept as written once it is stopped.
+func (r *resolver) resolve(path string) (string, []string, error) {
 	if !filepath.IsAbs(path) {
 		cwd, err := os.Getwd()
 		if err != nil {
-			return "", err
+			return "", nil, err
 		}
 		switch {
 		case filepath.VolumeName(path) == "" && path != "" && os.IsPathSeparator(path[0]):
@@ -84,8 +104,9 @@ func resolve(path string, asFar bool) (string, error) {
 	// resolved exists and holds no links; missing holds the names below it that do not exist (yet).
 	resolved := volume + string(filepath.Separator)
 	var missing []string
+	// spelled is the path that led to resolved, with the symbolic links followed, but not the junctions (on Windows).
+	spelled := resolved
 	pending := splitPath(path[len(volume):])
-	hops := 0
 	for len(pending) > 0 {
 		elem := pending[0]
 		pending = pending[1:]
@@ -97,6 +118,7 @@ func resolve(path string, asFar bool) (string, error) {
 				missing = missing[:len(missing)-1]
 			} else {
 				resolved = filepath.Dir(resolved) // the root stays the root
+				spelled = resolved                // never on Windows, as its paths hold no '..' here
 			}
 			continue
 		case len(missing) > 0:
@@ -111,38 +133,39 @@ func resolve(path string, asFar bool) (string, error) {
 			continue
 		}
 		if err != nil {
-			if asFar {
-				return filepath.Join(append(append([]string{normalized(resolved)}, missing...),
-					append([]string{elem}, pending...)...)...), nil
-			}
-			return "", fmt.Errorf("cannot resolve '%s': %w", next, err)
+			return r.stop(resolved, elem, pending, fmt.Errorf("cannot resolve '%s': %w", next, err))
 		}
 		if !isLinkMode(fi.Mode()) {
-			resolved = next
+			resolved, spelled = next, filepath.Join(spelled, elem)
 			continue
 		}
 		target, err := os.Readlink(next)
 		if err != nil {
-			if runtime.GOOS == "windows" && fi.Mode()&os.ModeSymlink == 0 {
-				resolved = next // an irregular file that is not a readable reparse point (see Inspect)
+			if notReparsePoint(fi, err) {
+				resolved, spelled = next, filepath.Join(spelled, elem) // not a link (see Inspect)
 				continue
 			}
-			if asFar {
-				return filepath.Join(append([]string{normalized(resolved), elem}, pending...)...), nil
-			}
-			return "", fmt.Errorf("cannot resolve '%s': %w", next, err)
+			return r.stop(resolved, elem, pending, fmt.Errorf("cannot resolve '%s': %w", next, err))
 		}
-		if hops++; hops > maxLinkHops {
-			if asFar {
-				return filepath.Join(append([]string{normalized(resolved), elem}, pending...)...), nil
+		if r.hops++; r.hops > maxLinkHops {
+			return r.stop(resolved, elem, pending, fmt.Errorf("cannot resolve '%s': too many links", next))
+		}
+		if runtime.GOOS == "windows" && fi.Mode()&os.ModeSymlink == 0 && filepath.IsAbs(target) {
+			// A junction: what it leads to is resolved on its own, and the path that led here keeps the junction.
+			if resolved, missing, err = r.resolve(target); err != nil {
+				return "", nil, err
 			}
-			return "", fmt.Errorf("cannot resolve '%s': too many links", next)
+			if r.stopped {
+				return resolved, append(missing, pending...), nil
+			}
+			spelled = filepath.Join(spelled, elem)
+			continue
 		}
 		// The target replaces the link: an absolute target (or, on Windows, one rooted on the link's drive) starts
 		// again from its root, and its elements are resolved before the rest of the path.
 		if runtime.GOOS == "windows" && !filepath.IsAbs(target) && filepath.VolumeName(target) == "" &&
 			(target == "" || !os.IsPathSeparator(target[0])) {
-			target = filepath.Join(resolved, target) // relative to the link's folder, read as text (see windowsText)
+			target = filepath.Join(spelled, target) // relative to the link's folder, read as text (see windowsText)
 		}
 		target = windowsText(target)
 		targetVolume := filepath.VolumeName(target)
@@ -152,10 +175,21 @@ func resolve(path string, asFar bool) (string, error) {
 				targetVolume = filepath.VolumeName(resolved)
 			}
 			resolved = targetVolume + string(filepath.Separator)
+			spelled = resolved
 		}
 		pending = append(splitPath(rest), pending...)
 	}
-	return filepath.Join(append([]string{normalized(resolved)}, missing...)...), nil
+	return resolved, missing, nil
+}
+
+// stop returns what resolve does on finding that elem, in the folder resolved, cannot be resolved: err, or, with asFar,
+// elem and the rest (pending) as written.
+func (r *resolver) stop(resolved, elem string, pending []string, err error) (string, []string, error) {
+	if !r.asFar {
+		return "", nil, err
+	}
+	r.stopped = true
+	return resolved, append([]string{elem}, pending...), nil
 }
 
 // windowsText returns path cleaned as text on Windows, which applies '..' in a path (and in a link's target, relative

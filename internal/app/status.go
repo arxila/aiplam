@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"arxila.io/aiplam/internal/config"
 	"arxila.io/aiplam/internal/fsutil"
@@ -210,12 +211,12 @@ func (a *App) cmdStatus(args []string) error {
 			scope[e.Key()] = true
 		}
 	}
-	plan, err := a.transition(st.enabled, st.enabled, scope)
-	if err != nil {
-		problem("%s", err)
+	plan, planErr := a.transition(st.enabled, st.enabled, scope)
+	if planErr != nil {
+		problem("%s", planErr)
 	}
 	update := func(act playbook.Action) string {
-		return a.withProfile(st, act.Profile, "update "+act.ID)
+		return a.withProfile(st, act.Profile, "update "+shellArg(runtime.GOOS, act.ID))
 	}
 	for _, c := range plan.Conflicts() {
 		problem("'%s' would be refused: %s", update(c), a.conflictText(c))
@@ -249,6 +250,16 @@ func (a *App) cmdStatus(args []string) error {
 	for _, dir := range dirs {
 		items, err := os.ReadDir(dir)
 		if err != nil {
+			// Nothing there, or not a folder (reported above when its profile is enabled): no links in it.
+			info, serr := os.Stat(dir)
+			if errors.Is(err, os.ErrNotExist) || (serr == nil && !info.IsDir()) {
+				continue
+			}
+			// Planning may have failed for this very reason, reported above.
+			if perr := (*os.PathError)(nil); errors.As(planErr, &perr) && perr.Path == dir {
+				continue
+			}
+			problem("cannot read target folder '%s' (%v): its links were not checked", a.pretty(dir), err)
 			continue
 		}
 		for _, item := range items {

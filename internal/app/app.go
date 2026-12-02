@@ -664,6 +664,15 @@ func shellPath(goos, pretty, abs string) string {
 	return `"` + r.Replace(abs) + `"`
 }
 
+// shellArg returns an argument that is not a path (such as a playbook's id) to paste in a shell on the operating system
+// goos, quoted as shellPath does when it needs it. A '@' alone (as in ids) does not, as ids never start with it.
+func shellArg(goos, arg string) string {
+	if bare := strings.ReplaceAll(arg, "@", ""); shellPath(goos, bare, bare) == bare {
+		return arg
+	}
+	return shellPath(goos, arg, arg)
+}
+
 // loadConfig loads the aiplam configuration and fails when it does not exist or is not valid.
 func (a *App) loadConfig() (*config.Config, error) {
 	file := a.pretty(config.ConfigFile(a.Managed))
