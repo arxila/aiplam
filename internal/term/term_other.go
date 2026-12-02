@@ -23,3 +23,5 @@ package term
 import "os"
 
 func colors(*os.File) bool { return false }
+
+func restore() {}

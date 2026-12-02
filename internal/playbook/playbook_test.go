@@ -130,7 +130,7 @@ func TestEntriesIDs(t *testing.T) {
 	if entries[0].ID != "x@pb" || entries[1].ID != "x@other" || entries[2].ID != "y" {
 		t.Fatalf("ids: %s %s %s", entries[0].ID, entries[1].ID, entries[2].ID)
 	}
-	if entries[2].Label() != "y (profile p)" {
+	if entries[2].Label() != "y (profile 'p')" {
 		t.Fatalf("label: %s", entries[2].Label())
 	}
 }
@@ -305,7 +305,7 @@ func TestTransitionConflicts(t *testing.T) {
 	p2 := s.group("p2", pb("y", map[string]config.Mapping{"skills": {Folder: "skills", Format: "x-a"}}))
 	plan = s.transition([]Group{p1}, []Group{p1, p2}, scopeOf(p2))
 	if len(plan.Conflicts()) != 1 || plan.Conflicts()[0].Cause != Duplicate ||
-		plan.Conflicts()[0].Others[0] != "x (profile p1)" {
+		plan.Conflicts()[0].Others[0] != "x (profile 'p1')" {
 		t.Fatalf("duplicate across profiles: %+v", plan.Conflicts())
 	}
 

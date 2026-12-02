@@ -30,3 +30,9 @@ func Colors(f *os.File) bool {
 	}
 	return colors(f)
 }
+
+// Restore gives back to the consoles whose mode Colors changed (on Windows) the mode they had, so that aiplam leaves
+// them as it found them. Call it before exiting.
+func Restore() {
+	restore()
+}

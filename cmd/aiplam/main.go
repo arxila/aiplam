@@ -25,6 +25,7 @@ import (
 	"os"
 
 	"arxila.io/aiplam/internal/app"
+	"arxila.io/aiplam/internal/term"
 )
 
 func main() {
@@ -33,5 +34,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "ERROR: %s\n", err)
 		os.Exit(app.ExitFailure)
 	}
-	os.Exit(a.Run(os.Args[1:]))
+	code := a.Run(os.Args[1:])
+	term.Restore()
+	os.Exit(code)
 }

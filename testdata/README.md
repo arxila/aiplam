@@ -61,10 +61,10 @@ git -C aiplam-lettuce-playbook switch -q --detach v1.0.0
 aiplam status
 aiplam update aiplam-lettuce@aiplam-lettuce-playbook
 
-# a second profile registering the same playbook: it can replace the first one, not join it
+# a second profile registering the same playbook, in the same target folder: it can replace the first one, not join it
 aiplam profile add other --agent standard
 aiplam add aiplam-tomato aiplam-tomato-playbook --folder skills:. -p other
-aiplam profile enable other                               # refused: the same playbook in two enabled profiles
+aiplam profile enable other                               # refused: the same playbook, both in .agents/skills
 aiplam profile switch other                               # disable default, enable other
 aiplam profile list
 aiplam profile switch default
@@ -76,8 +76,9 @@ aiplam add aiplam-blueberry aiplam-blueberry-playbook -p extra
 aiplam profile enable extra
 aiplam list
 
-# another working scope for Claude Code, with the lettuce playbook under another name (the same playbook cannot be
-# in two enabled profiles), its formats given by hand, and its subagents in agents/
+# another working scope for Claude Code, with the lettuce playbook under another name, its formats given by hand, and
+# its subagents in agents/ (it could keep its name: the same playbook can be in two enabled profiles whose target
+# folders do not overlap, as .claude/... and .agents/skills)
 aiplam profile add greens --agent claude
 aiplam add greens aiplam-lettuce-playbook -p greens -f 'skills:skills:aiplam-lettuce-*' \
     -f 'subagents:agents:aiplam-lettuce-*.md' -f 'commands:commands:aiplam-lettuce-*' -f 'rules:rules:aiplam-lettuce-*'

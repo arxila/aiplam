@@ -297,7 +297,11 @@ func (a *App) profileRemove(conf *config.Config, name string) error {
 	if err := os.Remove(config.ProfileFile(a.Managed, name)); err != nil {
 		return err
 	}
-	a.printf("Removed profile '%s' and its %d playbook registration(s).\n", name, count)
+	if count == 0 {
+		a.printf("Removed profile '%s' (it registered no playbooks).\n", name)
+	} else {
+		a.printf("Removed profile '%s' and its %d playbook registration(s).\n", name, count)
+	}
 	return nil
 }
 
@@ -384,7 +388,7 @@ func (a *App) profileDisable(conf *config.Config, names []string) error {
 		}
 	}
 	if len(notEnabled) > 0 {
-		return fmt.Errorf("not enabled: %s ('%s' shows the enabled profiles)", strings.Join(notEnabled, ", "),
+		return fmt.Errorf("not enabled: %s ('%s' shows the enabled profiles)", quotedList(notEnabled),
 			a.hint("profile list"))
 	}
 	current, err := a.enabledProfiles(conf, true)
@@ -495,7 +499,7 @@ func (a *App) changeProfiles(updated *config.Config, removed, added, stay []*pro
 	if len(updated.Enabled) == 0 {
 		a.printf("No profile is enabled now.\n")
 	} else {
-		a.printf("Enabled profiles: %s.\n", strings.Join(updated.Enabled, ", "))
+		a.printf("Enabled profiles: %s.\n", quotedList(updated.Enabled))
 	}
 	return nil
 }

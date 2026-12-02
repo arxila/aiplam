@@ -148,7 +148,7 @@ configuration](#sharing-a-projects-configuration)).
 
 ```text
 Managed folder: ~ (user managed folder)
-Adding playbook acme (v1.2.0) from ~/Workspace/acme-ai-playbook to profile(s) default
+Adding playbook acme (v1.2.0) from ~/Workspace/acme-ai-playbook to profile(s) 'default'
   profile 'default':
     skills: ~/Workspace/acme-ai-playbook/skills, format 'acme-*': 2 artifact(s)
     subagents: ~/Workspace/acme-ai-playbook/subagents, format 'acme-*': 1 artifact(s)
@@ -158,7 +158,7 @@ Adding playbook acme (v1.2.0) from ~/Workspace/acme-ai-playbook to profile(s) de
   + ~/.claude/skills/acme-review -> ~/Workspace/acme-ai-playbook/skills/acme-review
   + ~/.claude/agents/acme-reviewer.md -> ~/Workspace/acme-ai-playbook/subagents/acme-reviewer.md
   + ~/.claude/rules/acme-style.md -> ~/Workspace/acme-ai-playbook/rules/acme-style.md
-Added acme.
+Added acme (profile 'default').
 ```
 
 ## Concepts
@@ -430,8 +430,8 @@ aiplam links what it can and skips the rest:
 ```text
 WARNING: 2 artifact(s) were not linked, as they are files and, on Windows, links to files need developer mode or
 administrator rights; once you have either, 'aiplam status' shows what to update to link them:
-  commands acme-ship.md of playbook acme (profile default) -> ~/Workspace/acme-ai-playbook/commands/acme-ship.md
-  rules acme-style.md of playbook acme (profile default) -> ~/Workspace/acme-ai-playbook/rules/acme-style.md
+  acme-ship.md (commands) of playbook acme (profile 'default') -> ~/Workspace/acme-ai-playbook/commands/acme-ship.md
+  acme-style.md (rules) of playbook acme (profile 'default') -> ~/Workspace/acme-ai-playbook/rules/acme-style.md
 ```
 
 Agents do not see the skipped artifacts. Collisions between playbooks over a skipped artifact are still refused (they
@@ -460,6 +460,7 @@ Managed folder: ~ (user managed folder)
 Updating playbook acme of profile 'default' (v1.3.0) from ~/Workspace/acme-ai-playbook
   - ~/.claude/skills/acme-review (broken link: its artifact no longer exists)
   + ~/.claude/skills/acme-audit -> ~/Workspace/acme-ai-playbook/skills/acme-audit
+Updated acme (profile 'default').
 ```
 
 - Links that stay the same are left alone: `profile switch` from one profile to another that registers the same

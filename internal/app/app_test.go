@@ -334,7 +334,7 @@ func TestAddAndMappings(t *testing.T) {
 	// Defaults: the subfolder named like the kind, and the format '<name>-*'.
 	out, _ := e.mustRun(ExitOK, "add", "x", pb)
 	for _, want := range []string{"skills: " + filepath.Join(pb, "skills") + ", format 'x-*': 2 artifact(s)",
-		"commands: " + filepath.Join(pb, "commands") + ", format 'x-*': not found", "Added x."} {
+		"commands: " + filepath.Join(pb, "commands") + ", format 'x-*': not found", "Added x (profile 'default')."} {
 		if !contains(out, strings.ReplaceAll(want, e.home, "~")) {
 			t.Fatalf("missing %q in:\n%s", want, out)
 		}
@@ -400,7 +400,7 @@ func TestProfilesToActOn(t *testing.T) {
 	pb := e.playbook("pb", "x-a", "y-b")
 
 	// With two enabled profiles, --profile is needed.
-	e.mustFail(ExitFailure, []string{"2 profiles are enabled (a, b): choose the profile to register the playbook in"},
+	e.mustFail(ExitFailure, []string{"2 profiles are enabled ('a', 'b'): choose the profile to register the playbook in"},
 		"add", "x", pb)
 	e.mustRun(ExitOK, "add", "x", pb, "-p", "a")
 	// Several profiles at once, enabled or not: registered in each, linked in the enabled ones.
@@ -418,7 +418,7 @@ func TestProfilesToActOn(t *testing.T) {
 	e.mustFail(ExitFailure, []string{"no playbook of profile 'b' is registered with name, id or playbook folder 'x'"},
 		"update", "x", "-p", "a,b")
 	out, _ = e.mustRun(ExitOK, "update", "y", "-p", "b,off")
-	if !contains(out, "Nothing to update for playbook y (profile off)") {
+	if !contains(out, "Nothing to update for playbook y (profile 'off')") {
 		t.Fatalf("unexpected output:\n%s", out)
 	}
 	e.mustRun(ExitOK, "remove", "y", "-p", "b,off")
@@ -439,10 +439,10 @@ func TestCollisions(t *testing.T) {
 
 	// Another playbook of the same profile linking the same name: from another folder, or from the same folder with
 	// an overlapping format.
-	e.mustFail(ExitFailure, []string{"skills x-a of playbook x@other (profile default)", "would also be linked by x@pb",
-		"was not added"}, "add", "x", other)
-	e.mustFail(ExitFailure, []string{"skills x-data-b of playbook x-data (profile default)", "would also be linked by x"},
-		"add", "x-data", pb)
+	e.mustFail(ExitFailure, []string{"x-a (skills) of playbook x@other (profile 'default')",
+		"would also be linked by x@pb", "was not added"}, "add", "x", other)
+	e.mustFail(ExitFailure, []string{"x-data-b (skills) of playbook x-data (profile 'default')",
+		"would also be linked by x"}, "add", "x-data", pb)
 	if n := len(e.profile(e.home, "default").Playbooks); n != 1 {
 		t.Fatalf("%d playbooks registered", n)
 	}
@@ -462,7 +462,7 @@ func TestCollisions(t *testing.T) {
 	e.mustRun(ExitOK, "profile", "add", "second", "-a", "standard")
 	e.mustRun(ExitOK, "add", "x", pb, "-p", "second")
 	e.mustFail(ExitFailure, []string{"the same playbook (name 'x', playbook folder '" + strings.ReplaceAll(pb, e.home,
-		"~") + "') is registered in x (profile default)", "nothing was changed"}, "profile", "enable", "second")
+		"~") + "') is registered in x (profile 'default')", "nothing was changed"}, "profile", "enable", "second")
 	if e.enabled(e.home) != "default" {
 		t.Fatal("the enabled profiles changed")
 	}
@@ -503,19 +503,20 @@ func TestUpdateAndRemove(t *testing.T) {
 	e.app.Cwd = pb                                   // the playbook registered for the current folder
 	out, _ := e.mustRun(ExitOK, "update")
 	for _, want := range []string{"Updating playbook x of profile 'default'", "+ ~/project/ai/agents/skills/x-c",
-		"- ~/project/ai/agents/skills/x-b (broken link: its artifact no longer exists)", "Managed folder: ~/project"} {
+		"- ~/project/ai/agents/skills/x-b (broken link: its artifact no longer exists)", "Managed folder: ~/project",
+		"Updated x (profile 'default').\n"} {
 		if !contains(out, want) {
 			t.Fatalf("missing %q in:\n%s", want, out)
 		}
 	}
 	e.app.Cwd = project
 	out, _ = e.mustRun(ExitOK, "update", "x")
-	if !contains(out, "up to date") {
+	if !contains(out, "up to date") || contains(out, "Updated") {
 		t.Fatalf("unexpected output:\n%s", out)
 	}
 	// Removing unlinks, and removes the folders left empty up to the managed folder; hand-added files stay.
 	out, _ = e.mustRun(ExitOK, "remove", pb)
-	if !contains(out, "~/project/ai/notes (empty folder removed)") || !contains(out, "Removed x") {
+	if !contains(out, "~/project/ai/notes (empty folder removed)") || !contains(out, "Removed x (profile 'default').") {
 		t.Fatalf("unexpected output:\n%s", out)
 	}
 	e.assertMissing(filepath.Join(project, "ai", "notes"))
@@ -693,12 +694,17 @@ func TestProfileCommands(t *testing.T) {
 	if !contains(out, "unchanged") {
 		t.Fatalf("unexpected output:\n%s", out)
 	}
-	e.mustFail(ExitFailure, []string{"not enabled: nope"}, "profile", "disable", "nope")
+	e.mustFail(ExitFailure, []string{"not enabled: 'nope'"}, "profile", "disable", "nope")
 	e.mustFail(ExitFailure, []string{"profile 'nope' does not exist"}, "profile", "enable", "nope")
 
 	// Removing an enabled profile removes its links first, and the folders left empty, up to the home folder.
 	out, _ = e.mustRun(ExitOK, "profile", "remove", "work")
 	if !contains(out, "Removed profile 'work' and its 1 playbook registration(s)") {
+		t.Fatalf("unexpected output:\n%s", out)
+	}
+	e.mustRun(ExitOK, "profile", "add", "empty", "-a", "standard")
+	if out, _ := e.mustRun(ExitOK, "profile", "remove", "empty"); !contains(out,
+		"Removed profile 'empty' (it registered no playbooks).") {
 		t.Fatalf("unexpected output:\n%s", out)
 	}
 	e.assertMissing(filepath.Join(e.home, ".config"))
@@ -1543,9 +1549,14 @@ func TestHelpAndVersion(t *testing.T) {
 	if help, _ := e.mustRun(ExitOK, "--help"); help != bare {
 		t.Fatalf("aiplam without arguments and aiplam --help differ:\n%s\n---\n%s", bare, help)
 	}
-	// Global options without a command are still a usage error.
-	if _, errOut := e.mustRun(ExitUsage, "--user"); !contains(errOut, "AI Playbook Manager") {
-		t.Fatalf("unexpected output for global options alone: %s", errOut)
+	// Global options without a command are a usage error; and so are unknown commands and options.
+	for args, msg := range map[string]string{"--user": "ERROR: no command given", "-p x": "ERROR: no command given",
+		"nope": "ERROR: unknown command: nope", "--bogus": "ERROR: unknown option: --bogus",
+		"--user=x": "ERROR: unknown option: --user=x"} {
+		if _, errOut := e.mustRun(ExitUsage, strings.Fields(args)...); !strings.HasPrefix(errOut, msg) ||
+			!contains(errOut, "Run 'aiplam --help' for the commands.") || contains(errOut, "AI Playbook Manager") {
+			t.Errorf("aiplam %s: %s", args, errOut)
+		}
 	}
 	for _, c := range commands {
 		out, _ := e.mustRun(ExitOK, c.name, "--help")
@@ -1584,8 +1595,14 @@ func TestResolveVersion(t *testing.T) {
 		info func() (*debug.BuildInfo, bool)
 		want string
 	}{
-		{"9.9.9", info("v1.2.3", true), "9.9.9"},   // set with -ldflags -X
-		{"", info("v1.2.3", true), "1.2.3"},        // go install ...@v1.2.3
+		{"9.9.9", info("v1.2.3", true), "9.9.9"}, // set with -ldflags -X
+		{"", info("v1.2.3", true), "1.2.3"},      // go install ...@v1.2.3
+		{"", info("v1.2.3-rc.1", true), "1.2.3-rc.1"},
+		{"", info("v1.0.1-0.20261201235544-a5fb568ef6d6", true), sourceVersion}, // go build or go install ...@main
+		{"", info("v1.2.0-rc.1.0.20261201235544-a5fb568ef6d6", true), sourceVersion},
+		{"", info("v0.0.0-20261201235544-a5fb568ef6d6", true), sourceVersion},
+		{"", info("v1.2.3+dirty", true), sourceVersion}, // go build with uncommitted changes
+		{"", info("v1.0.1-0.20261201235544-a5fb568ef6d6+dirty", true), sourceVersion},
 		{"", info("(devel)", true), sourceVersion}, // go build without version control information
 		{"", info("", true), sourceVersion},        // go test
 		{"", info("", false), sourceVersion},       // no build information
@@ -2004,8 +2021,8 @@ func TestFileLinksNotAllowed(t *testing.T) {
 
 	// add: the skill is linked, the files are skipped with a warning, and the playbook is registered.
 	e.mustFail(ExitOK, []string{"2 artifact(s) were not linked, as they are files",
-		"subagents x-rev.md of playbook x (profile default) -> " + filepath.Join(pb, "subagents", "x-rev.md"),
-		"rules x-style.md of playbook x (profile default)", "Added x."}, "add", "x", pb)
+		"x-rev.md (subagents) of playbook x (profile 'default') -> " + filepath.Join(pb, "subagents", "x-rev.md"),
+		"x-style.md (rules) of playbook x (profile 'default')", "Added x (profile 'default')."}, "add", "x", pb)
 	e.assertLink(filepath.Join(e.home, ".claude", "skills", "x-a"), filepath.Join(pb, "skills", "x-a"))
 	e.assertMissing(agent)
 	e.assertMissing(rule)
@@ -2031,14 +2048,14 @@ func TestFileLinksNotAllowed(t *testing.T) {
 	// A conflict between playbooks over a skipped link is still refused: it is in the configuration.
 	pb2 := e.mkdir(filepath.Join(e.root, "pb2"))
 	e.file("pb2/subagents/x-rev.md")
-	e.mustFail(ExitFailure, []string{"would also be linked by x (profile default)"}, "add", "y", pb2,
+	e.mustFail(ExitFailure, []string{"would also be linked by x (profile 'default')"}, "add", "y", pb2,
 		"-f", "subagents:subagents:x-*")
 
 	// profile enable: the same.
 	e.mustRun(ExitOK, "profile", "add", "other", "-a", "claude")
 	e.file("pb3/rules/z-rule.md")
 	e.mustRun(ExitOK, "add", "z", filepath.Join(e.root, "pb3"), "-p", "other")
-	e.mustFail(ExitOK, []string{"1 artifact(s) were not linked", "rules z-rule.md of playbook z (profile other)"},
+	e.mustFail(ExitOK, []string{"1 artifact(s) were not linked", "z-rule.md (rules) of playbook z (profile 'other')"},
 		"profile", "enable", "other")
 	// list: a profile whose only artifacts are skipped files says so, not that 'update' would link them.
 	e.mustFail(ExitOK, []string{"Profile other (agent claude)\n  nothing is linked: its playbooks' artifacts are files"},
@@ -2117,7 +2134,8 @@ func TestUnignoredLinks(t *testing.T) {
 
 	// add: warns, with the lines for this playbook's kinds.
 	e.mustFail(ExitOK, []string{"2 links that aiplam made are not ignored by git",
-		"(aiplam never changes it):\n  /.claude/skills/x-*\n  /.claude/agents/x-*", "Added x."}, "add", "x", pb)
+		"(aiplam never changes it):\n  /.claude/skills/x-*\n  /.claude/agents/x-*", "Added x (profile 'default')."},
+		"add", "x", pb)
 	e.assertMissing(gitignore)
 
 	// status: the same, without counting it.

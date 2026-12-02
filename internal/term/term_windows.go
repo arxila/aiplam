@@ -26,6 +26,9 @@ import (
 	"golang.org/x/sys/windows"
 )
 
+// changed holds the consoles whose mode colors changed, with their modes before, for restore.
+var changed = map[windows.Handle]uint32{}
+
 func colors(f *os.File) bool {
 	h := windows.Handle(f.Fd())
 	var mode uint32
@@ -35,5 +38,18 @@ func colors(f *os.File) bool {
 	if mode&windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING != 0 {
 		return true
 	}
-	return windows.SetConsoleMode(h, mode|windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING) == nil
+	if err := windows.SetConsoleMode(h, mode|windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING); err != nil {
+		return false
+	}
+	if _, ok := changed[h]; !ok {
+		changed[h] = mode
+	}
+	return true
+}
+
+func restore() {
+	for h, mode := range changed {
+		_ = windows.SetConsoleMode(h, mode)
+		delete(changed, h)
+	}
 }

@@ -59,9 +59,9 @@ func (e Entry) Key() Key {
 	return Key{Profile: e.Profile, Name: e.Name, Dir: e.Dir}
 }
 
-// Label describes the entry in messages: "<id> (profile <profile>)".
+// Label describes the entry in messages: "<id> (profile '<profile>')".
 func (e Entry) Label() string {
-	return fmt.Sprintf("%s (profile %s)", e.ID, e.Profile)
+	return fmt.Sprintf("%s (profile '%s')", e.ID, e.Profile)
 }
 
 // Entries builds the entries of the playbooks of a profile, computing their ids and resolving their folders against the

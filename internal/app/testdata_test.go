@@ -94,8 +94,8 @@ func TestTestdataPlaybooks(t *testing.T) {
 	expect(skills, all...)
 	e.mustRun(ExitOK, "status")
 
-	// A second profile registering the same playbook: it cannot be enabled besides the first one, but it can
-	// replace it.
+	// A second profile registering the same playbook, with the same target folder: it cannot be enabled besides the
+	// first one, but it can replace it.
 	e.mustRun(ExitOK, "profile", "add", "other", "--agent", "standard")
 	e.mustRun(ExitOK, "add", "aiplam-tomato", tomato, "-f", "skills:.", "-p", "other")
 	e.mustFail(ExitFailure, []string{"the same playbook can only be in two enabled profiles whose target folders do not " +
@@ -113,8 +113,8 @@ func TestTestdataPlaybooks(t *testing.T) {
 	expect(skills, all...)
 	e.mustRun(ExitOK, "status")
 
-	// Another working scope, for Claude Code, with the lettuce playbook under another name (the same playbook could
-	// not be enabled in two profiles), its formats given by hand, and its subagents in agents/.
+	// Another working scope, for Claude Code, with the lettuce playbook under another name, its formats given by hand,
+	// and its subagents in agents/ (it could keep its name, as its target folders do not overlap those of default).
 	claude := filepath.Join(e.home, ".claude")
 	e.mustRun(ExitOK, "profile", "add", "greens", "--agent", "claude")
 	e.mustRun(ExitOK, "add", "greens", lettuce, "-p", "greens", "-f", "skills:skills:aiplam-lettuce-*",

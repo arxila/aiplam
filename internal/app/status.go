@@ -307,8 +307,6 @@ func (a *App) cmdStatus(args []string) error {
 	return nil
 }
 
-// ownedBy reports whether a link belongs to a playbook of the enabled profiles, for the kind of the target folder it is
-// in.
 // mayOwner returns the playbook, among those of profiles, that a link whose target cannot be resolved may belong to
 // (see playbook.MayOwn), or nil.
 func mayOwner(profiles []*profileState, link, name, target string) *playbook.Entry {
@@ -324,6 +322,8 @@ func mayOwner(profiles []*profileState, link, name, target string) *playbook.Ent
 	return nil
 }
 
+// ownedBy reports whether a link belongs to a playbook of the enabled profiles, for the kind of the target folder it is
+// in.
 func ownedBy(enabled []*profileState, link, name, current string) bool {
 	for _, s := range enabled {
 		for _, t := range s.targets {

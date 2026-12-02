@@ -428,7 +428,11 @@ func (a *App) cmdAdd(args []string) error {
 	}
 	a.warnSkipped(plan)
 	a.warnUnignoredCreated(plan, replaceProfiles(st.enabled, updated...))
-	a.printf("Added %s.\n", name)
+	var labels []string
+	for _, e := range entries {
+		labels = append(labels, e.Label())
+	}
+	a.printf("Added %s.\n", strings.Join(labels, ", "))
 	return nil
 }
 
@@ -545,6 +549,13 @@ func (a *App) cmdUpdate(args []string) error {
 	a.cleanup(plan)
 	a.warnSkipped(plan)
 	a.warnUnignoredCreated(plan, st.enabled)
+	var labels []string
+	for _, sel := range st.selections {
+		if sel.profile.enabled {
+			labels = append(labels, sel.entry.Label())
+		}
+	}
+	a.printf("Updated %s.\n", strings.Join(labels, ", "))
 	return nil
 }
 

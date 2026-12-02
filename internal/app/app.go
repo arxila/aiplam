@@ -26,6 +26,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -44,8 +45,8 @@ import (
 const sourceVersion = "1.1.0-dev"
 
 // Version is aiplam's version: the one set at build time with -ldflags "-X arxila.io/aiplam/internal/app.Version=..."
-// (as the Makefile does), or else the module version recorded by the go command (for example, by 'go install
-// arxila.io/aiplam/cmd/aiplam@v1.2.3'), or else sourceVersion.
+// (as the Makefile does), or else the module version recorded by the go command when it is a release (for example,
+// by 'go install arxila.io/aiplam/cmd/aiplam@v1.2.3'), or else sourceVersion.
 var Version string
 
 func init() {
@@ -57,10 +58,21 @@ func resolveVersion(set string, buildInfo func() (*debug.BuildInfo, bool)) strin
 	if set != "" {
 		return set
 	}
-	if info, ok := buildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+	if info, ok := buildInfo(); ok && isRelease(info.Main.Version) {
 		return strings.TrimPrefix(info.Main.Version, "v")
 	}
 	return sourceVersion
+}
+
+// pseudoVersion matches the end of a Go pseudo-version, such as v1.0.1-0.20261201235544-a5fb568ef6d6: the time and
+// commit the go command takes from git when building a commit that no release tag names.
+var pseudoVersion = regexp.MustCompile(`[-.]\d{14}-[0-9a-f]{12}$`)
+
+// isRelease reports whether a module version recorded by the go command names a release: not empty, not "(devel)",
+// not a pseudo-version (which takes the last release before the commit, not the version being developed), and not a
+// build with uncommitted changes ("+dirty").
+func isRelease(version string) bool {
+	return version != "" && version != "(devel)" && !strings.Contains(version, "+") && !pseudoVersion.MatchString(version)
 }
 
 // Copyright is the copyright line shown in the help.
@@ -290,9 +302,9 @@ func (a *App) Run(args []string) int {
 	}
 	a.Profiles, a.user = opts.profiles, opts.user
 	a.Managed, a.managedShown, a.elsewhere = "", false, false
-	if len(args) == 0 {
-		fmt.Fprint(a.Stderr, a.mainUsage())
-		return ExitUsage
+	if len(args) == 0 { // only global options
+		return a.exitCode(usagef("no command given: --user and --profile go with a command, as in 'aiplam status "+
+			"--user'"), "Run 'aiplam --help' for the commands.\n")
 	}
 	switch args[0] {
 	case "-h", "--help", "help":
@@ -348,7 +360,11 @@ func (a *App) Run(args []string) int {
 		}
 		return a.exitCode(c.run(a, args[1:]), c.usage)
 	}
-	a.errorf("unknown command: %s", args[0])
+	if strings.HasPrefix(args[0], "-") {
+		a.errorf("unknown option: %s", args[0])
+	} else {
+		a.errorf("unknown command: %s", args[0])
+	}
 	fmt.Fprint(a.Stderr, "\nRun 'aiplam --help' for the commands.\n")
 	return ExitUsage
 }
@@ -859,7 +875,7 @@ func (a *App) skippedText(plan playbook.Plan, verb string) string {
 		"administrator rights; once you have either, '%s' shows what to update to link them:", len(skipped), verb,
 		a.hint("status"))
 	for _, s := range skipped {
-		fmt.Fprintf(&b, "\n  %s %s of playbook %s -> %s", s.Artifact, s.Name, s.Playbook, a.pretty(s.Source))
+		fmt.Fprintf(&b, "\n  %s (%s) of playbook %s -> %s", s.Name, s.Artifact, s.Playbook, a.pretty(s.Source))
 	}
 	return b.String()
 }
@@ -1016,11 +1032,16 @@ func replaceProfiles(profiles []*profileState, updated ...*profileState) []*prof
 
 // profileNames returns the names of profiles, separated by commas.
 func profileNames(profiles []*profileState) string {
-	var names []string
-	for _, s := range profiles {
-		names = append(names, s.name)
+	return quotedList(namesOf(profiles))
+}
+
+// quotedList lists names in messages, each quoted, as profile names always are: "'work', 'personal'".
+func quotedList(names []string) string {
+	quoted := make([]string, len(names))
+	for i, name := range names {
+		quoted[i] = "'" + name + "'"
 	}
-	return strings.Join(names, ", ")
+	return strings.Join(quoted, ", ")
 }
 
 // notEnabledNote explains that a profile's playbooks are not linked.
@@ -1270,7 +1291,7 @@ func (a *App) conflictText(c playbook.Action) string {
 	default:
 		why = fmt.Sprintf("'%s' already exists and is not a link", a.pretty(c.Link))
 	}
-	return fmt.Sprintf("%s %s of playbook %s: %s", c.Artifact, c.Name, c.Playbook, why)
+	return fmt.Sprintf("%s (%s) of playbook %s: %s", c.Name, c.Artifact, c.Playbook, why)
 }
 
 // checkPlaybookFolders returns an error when a playbook folder is missing, or when one of its folders for the kinds
