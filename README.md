@@ -62,10 +62,11 @@ brew install arxila/tap/aiplam
 
 **Windows**, from the [releases](https://github.com/arxila/aiplam/releases) (a
 [winget](https://learn.microsoft.com/windows/package-manager/winget/) package is on its way). In PowerShell, this
-downloads the release and puts `aiplam.exe` in `%LOCALAPPDATA%\Programs\aiplam`:
+downloads the latest release and puts `aiplam.exe` in `%LOCALAPPDATA%\Programs\aiplam`:
 
 ```powershell
-$v = "1.0.0"; $arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
+$v = (Invoke-RestMethod "https://api.github.com/repos/arxila/aiplam/releases/latest").tag_name.TrimStart("v")
+$arch = if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") { "arm64" } else { "amd64" }
 $dir = "$env:LOCALAPPDATA\Programs\aiplam"; $zip = "$env:TEMP\aiplam-$v-windows-$arch.zip"
 Invoke-WebRequest "https://github.com/arxila/aiplam/releases/download/v$v/aiplam-$v-windows-$arch.zip" -OutFile $zip
 Expand-Archive $zip "$env:TEMP\aiplam-$v" -Force; New-Item -ItemType Directory -Force $dir | Out-Null
@@ -85,7 +86,7 @@ Check that it works (new terminal):
 aiplam --version
 ```
 
-To upgrade it later: `brew upgrade aiplam`; on Windows, run the first commands again with the new version.
+To upgrade it later: `brew upgrade aiplam`; on Windows, run the first commands again.
 
 **Important**: On Windows, skills (folders) are linked without any special rights; but subagents, commands and
 rules (all of which are typically files) need developer mode: 
