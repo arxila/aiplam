@@ -340,26 +340,29 @@ func TestProfileValidate(t *testing.T) {
 
 func TestConfigFiles(t *testing.T) {
 	managed := fsutil.Canonical(t.TempDir())
-	if _, err := LoadConfig(managed); !errors.Is(err, ErrNotInitialized) {
+	if _, err := LoadConfig(managed, false); !errors.Is(err, ErrNotInitialized) {
 		t.Fatalf("missing configuration: %v", err)
 	}
 	if err := SaveConfig(managed, &Config{}); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(ConfigFile(managed))
-	if !strings.Contains(string(data), "enabled: []") {
+	if !strings.Contains(string(data), "profiles: []") {
 		t.Fatalf("unexpected file:\n%s", data)
 	}
-	if err := SaveConfig(managed, &Config{Enabled: []string{"a", "b"}}); err != nil {
+	if err := SaveConfig(managed, &Config{Enabled: []*Profile{{Name: "a"}, {Name: "b"}}}); err != nil {
 		t.Fatal(err)
 	}
-	conf, err := LoadConfig(managed)
-	if err != nil || strings.Join(conf.Enabled, ",") != "a,b" || !conf.IsEnabled(managed, "a") ||
+	conf, err := LoadConfig(managed, false)
+	if err != nil || strings.Join(conf.Names(), ",") != "a,b" || !conf.IsEnabled(managed, "a") ||
 		conf.IsEnabled(managed, "c") {
 		t.Fatalf("round trip: %+v, %v", conf, err)
 	}
-	bad := &Config{Enabled: []string{"a", "A", "../x"}}
-	if errs := bad.Validate(); len(errs) != 2 {
+	valid := func(name string) *Profile {
+		return &Profile{Name: name, Agent: CustomAgent, Targets: Targets{{Kind: "skills", Folder: "s"}}}
+	}
+	bad := &Config{Enabled: []*Profile{valid("a"), valid("A"), valid("../x")}}
+	if errs := bad.Validate(managed, false); len(errs) != 2 {
 		t.Fatalf("errors: %v", errs)
 	}
 	if err := SaveProfile(managed, &Profile{Name: "b"}); err != nil {
@@ -387,12 +390,13 @@ func TestFileContents(t *testing.T) {
 		}
 	}
 	for content, ok := range map[string]bool{
-		"enabled: [a]\n":                    true,
-		"enabled: [a]\n---\n":               true,
-		"enabled: [a]\n---\nenabled: [b]\n": false,
+		"profiles: []\n":                    true,
+		"profiles: []\n---\n":               true,
+		"profiles: []\n---\nprofiles: []\n": false,
+		"enabled: [a]\n":                    false,
 	} {
 		write(ConfigFile(managed), content)
-		if _, err := LoadConfig(managed); (err == nil) != ok {
+		if _, err := LoadConfig(managed, false); (err == nil) != ok {
 			t.Errorf("LoadConfig(%q): %v", content, err)
 		}
 	}
@@ -436,7 +440,7 @@ func TestNames(t *testing.T) {
 			t.Errorf("ValidName(%q) != %v", name, want)
 		}
 	}
-	for name, want := range map[string]bool{"work": true, "a_b-1": true, "a.b": false, ConfigName: false,
+	for name, want := range map[string]bool{"work": true, "a_b-1": true, "a.b": false, LegacyName: false,
 		"AIPLAM-CONFIG": false} {
 		if ValidProfileName(name) != want {
 			t.Errorf("ValidProfileName(%q) != %v", name, want)
@@ -624,7 +628,7 @@ func TestCheckWritableBesideFolderNamedLikeConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	backing := filepath.Join(managed, "dotfiles", "p.yaml")
-	if err := os.MkdirAll(filepath.Join(filepath.Dir(backing), ConfigName+FileExt), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(filepath.Dir(backing), LocalDirName, EnabledName+FileExt), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(backing, nil, 0o644); err != nil {
@@ -677,5 +681,124 @@ func TestProfileTargetLists(t *testing.T) {
 	if prof.Targets.Same(Targets{{"skills", ".claude/skills"}, {"rules", ".claude/rules"}, {"skills", ".x"}}) ||
 		prof.Targets.Same(Targets{{"skills", ".claude/skills"}, {"rules", ".claude/rules"}}) {
 		t.Fatal("Same: different targets taken for the same")
+	}
+}
+
+// TestSame checks when two profiles say the same, however they are written.
+func TestSame(t *testing.T) {
+	base := func() *Profile {
+		return &Profile{Name: "p", Agent: CustomAgent,
+			Targets: Targets{{Kind: "skills", Folder: ".agents/skills"}, {Kind: "rules", Folder: "rules"}},
+			Playbooks: []Playbook{{Name: "x", Folder: "../x"}, {Name: "y", Folder: "../y",
+				Mappings: map[string]Mapping{"rules": {Folder: "a", Format: "*"}}}}}
+	}
+	for what, c := range map[string]struct {
+		change func(p *Profile)
+		same   bool
+	}{
+		"nothing": {func(*Profile) {}, true},
+		"order of the target folders": {func(p *Profile) {
+			p.Targets[0], p.Targets[1] = p.Targets[1], p.Targets[0]
+		}, true},
+		"order of the playbooks": {func(p *Profile) {
+			p.Playbooks[0], p.Playbooks[1] = p.Playbooks[1], p.Playbooks[0]
+		}, true},
+		"the folder of a playbook, written differently": {func(p *Profile) { p.Playbooks[0].Folder = "./../x/" }, true},
+		"default mapping, written": {func(p *Profile) {
+			p.Playbooks[0].Mappings = map[string]Mapping{"skills": {Folder: "skills", Format: "x-*"}}
+		}, true},
+		"name":              {func(p *Profile) { p.Name = "q" }, false},
+		"agent":             {func(p *Profile) { p.Agent = "claude" }, false},
+		"target folder":     {func(p *Profile) { p.Targets[1].Folder = "other" }, false},
+		"one target fewer":  {func(p *Profile) { p.Targets = p.Targets[:1] }, false},
+		"one playbook less": {func(p *Profile) { p.Playbooks = p.Playbooks[:1] }, false},
+		"playbook name":     {func(p *Profile) { p.Playbooks[0].Name = "z" }, false},
+		"playbook folder":   {func(p *Profile) { p.Playbooks[0].Folder = "../z" }, false},
+		"mapping":           {func(p *Profile) { p.Playbooks[1].Mappings["rules"] = Mapping{Folder: "b", Format: "*"} }, false},
+		"format":            {func(p *Profile) { p.Playbooks[1].Mappings["rules"] = Mapping{Folder: "a", Format: "y-*"} }, false},
+	} {
+		changed := base()
+		c.change(changed)
+		if base().Same(changed) != c.same || changed.Same(base()) != c.same {
+			t.Errorf("%s changed: Same is not %v", what, c.same)
+		}
+	}
+}
+
+// TestLocalFolder checks that the enabled profiles are kept in a folder that git ignores, and that they are the same once
+// read again.
+func TestLocalFolder(t *testing.T) {
+	managed := fsutil.Canonical(t.TempDir())
+	prof := &Profile{Name: "p", Agent: CustomAgent, Targets: Targets{{Kind: "skills", Folder: "s"}},
+		Playbooks: []Playbook{{Name: "x", Folder: "../x", Mappings: map[string]Mapping{"skills": {Folder: "a", Format: "*"}}}}}
+	if err := SaveConfig(managed, &Config{Enabled: []*Profile{prof}}); err != nil {
+		t.Fatal(err)
+	}
+	ignore := filepath.Join(LocalDir(managed), ".gitignore")
+	if data, err := os.ReadFile(ignore); err != nil || !strings.HasSuffix(string(data), "\n*\n") {
+		t.Errorf(".gitignore: %q, %v", data, err)
+	}
+	conf, err := LoadConfig(managed, false)
+	if err != nil || conf.Migrate || len(conf.Enabled) != 1 || !conf.Enabled[0].Same(prof) {
+		t.Fatalf("%+v, %v", conf, err)
+	}
+	// What is in the .gitignore is left as it is.
+	if err := os.WriteFile(ignore, []byte("mine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveConfig(managed, conf); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(ignore); string(data) != "mine\n" {
+		t.Errorf(".gitignore replaced: %q", data)
+	}
+}
+
+// TestCheckWritableOtherConfiguration checks that the profiles of another managed folder are not written through a link,
+// but those of a dotfiles folder are, also when it keeps files of version 1.1, or holds managed's own enabled profiles.
+func TestCheckWritableOtherConfiguration(t *testing.T) {
+	for name, c := range map[string]struct {
+		files []string
+		own   bool // whether the enabled profiles there are managed's own
+		ok    bool
+	}{
+		"profiles only":         {nil, false, true},
+		"enabled profiles":      {[]string{LocalDirName + "/" + EnabledName + FileExt}, false, false},
+		"own enabled profiles":  {[]string{LocalDirName + "/" + EnabledName + FileExt}, true, true},
+		"dotfiles, version 1.1": {[]string{LegacyName + FileExt, ".lock"}, false, true},
+	} {
+		managed := fsutil.Canonical(t.TempDir())
+		other := filepath.Join(managed, "dotfiles")
+		for _, file := range append(c.files, "p.yaml") {
+			path := filepath.Join(other, filepath.FromSlash(file))
+			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := SaveConfig(managed, &Config{}); err != nil {
+			t.Fatal(err)
+		}
+		links := map[string]string{ProfileFile(managed, "p"): "p.yaml"}
+		if c.own {
+			if err := os.Remove(EnabledFile(managed)); err != nil {
+				t.Fatal(err)
+			}
+			links[EnabledFile(managed)] = filepath.Join(LocalDirName, EnabledName+FileExt)
+		}
+		for link, target := range links {
+			if err := os.Symlink(filepath.Join(other, target), link); err != nil {
+				if runtime.GOOS == "windows" {
+					t.Skip("symbolic links need developer mode or administrator rights on Windows")
+				}
+				t.Fatal(err)
+			}
+		}
+		err := CheckWritable(managed, ProfileFile(managed, "p"))
+		if (err == nil) != c.ok || (err != nil && !strings.Contains(err.Error(), EnabledName+FileExt)) {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

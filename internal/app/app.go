@@ -120,6 +120,7 @@ type App struct {
 	elsewhere    bool  // whether the managed folder is not the one commands run from the current folder would use
 	managedShown bool  // whether the "Managed folder: ..." line has been printed
 	gitWarned    bool
+	locked       bool // whether the command holds the lock of the managed folder
 }
 
 // New returns an App for the current user, working directory and standard streams.
@@ -301,7 +302,7 @@ func (a *App) Run(args []string) int {
 		return a.exitCode(err, "Run 'aiplam --help' for help.\n")
 	}
 	a.Profiles, a.user = opts.profiles, opts.user
-	a.Managed, a.managedShown, a.elsewhere = "", false, false
+	a.Managed, a.managedShown, a.elsewhere, a.locked = "", false, false, false
 	if len(args) == 0 { // only global options
 		return a.exitCode(usagef("no command given: --user and --profile go with a command, as in 'aiplam status "+
 			"--user'"), "Run 'aiplam --help' for the commands.\n")
@@ -357,6 +358,7 @@ func (a *App) Run(args []string) int {
 				return a.exitCode(err, c.usage)
 			}
 			defer unlock()
+			a.locked = true
 		}
 		return a.exitCode(c.run(a, args[1:]), c.usage)
 	}
@@ -460,19 +462,24 @@ const (
 )
 
 // removeNewConfigDir removes what a failed init wrote in the .aiplam folder it created, while it still holds the lock:
-// the .gitignore, temporary files of interrupted saves, and the lock file (see fsutil.Lock). On Windows, the lock file
-// cannot be removed while it is open: removeNewConfigDirAfter does it. The lock file goes last: once it is removed,
-// another command can lock a new one while this init finishes; all that is left then is removing the folder, which
-// fails, leaving it, once that command has written in it.
+// the .gitignore files, the local folder, temporary files of interrupted saves, and the lock file (see fsutil.Lock). On
+// Windows, the lock file cannot be removed while it is open: removeNewConfigDirAfter does it. The lock file goes last:
+// once it is removed, another command can lock a new one while this init finishes; all that is left then is removing
+// the folder, which fails, leaving it, once that command has written in it.
 func removeNewConfigDir(dir string) {
 	// The folder's entries, not a pattern made from its path, which may hold characters special in patterns.
-	if items, err := os.ReadDir(dir); err == nil {
-		for _, item := range items {
-			if strings.HasSuffix(item.Name(), ".tmp") {
-				_ = os.Remove(filepath.Join(dir, item.Name()))
+	local := filepath.Join(dir, config.LocalDirName)
+	for _, d := range []string{dir, local} {
+		if items, err := os.ReadDir(d); err == nil {
+			for _, item := range items {
+				if strings.HasSuffix(item.Name(), ".tmp") {
+					_ = os.Remove(filepath.Join(d, item.Name()))
+				}
 			}
 		}
 	}
+	_ = os.Remove(filepath.Join(local, ignoreName))
+	_ = os.Remove(local) // only if empty
 	for _, name := range []string{ignoreName, lockName} {
 		_ = os.Remove(filepath.Join(dir, name))
 	}
@@ -500,6 +507,11 @@ func (a *App) lock() (func(), error) {
 	}
 	if err := a.checkInside(dir, a.Managed, config.DirName, "its configuration"); err != nil {
 		return nil, err
+	}
+	if local := config.LocalDir(a.Managed); exists(local) {
+		if err := a.checkInside(local, a.Managed, config.DirName+"/"+config.LocalDirName, "its configuration"); err != nil {
+			return nil, err
+		}
 	}
 	unlock, err := fsutil.Lock(filepath.Join(dir, lockName))
 	if errors.Is(err, fsutil.ErrLocked) {
@@ -673,35 +685,143 @@ func shellArg(goos, arg string) string {
 	return shellPath(goos, arg, arg)
 }
 
-// loadConfig loads the aiplam configuration and fails when it does not exist or is not valid.
+// loadConfig loads the enabled profiles and fails when there is no configuration, or it is not valid. A command that
+// changes the managed folder (it holds its lock) first moves the configuration of an earlier version, if it is one.
 func (a *App) loadConfig() (*config.Config, error) {
-	file := a.pretty(config.ConfigFile(a.Managed))
-	conf, err := config.LoadConfig(a.Managed)
+	conf, err := config.LoadConfig(a.Managed, a.isUser())
 	if errors.Is(err, config.ErrNotInitialized) {
 		return nil, a.notInitialized()
 	}
 	a.showManaged()
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w; fix it by hand", file, err)
+	file := a.pretty(config.ConfigFile(a.Managed))
+	var broken *config.ProfileError
+	if errors.As(err, &broken) {
+		return nil, errors.New(a.brokenLegacy(broken))
 	}
-	if errs := conf.Validate(); len(errs) > 0 {
+	if err != nil {
+		advice := "fix it by hand"
+		if a.localUnusable() {
+			advice = a.enabledAdvice()
+		}
+		return nil, fmt.Errorf("%s: %w; %s", file, err, strings.TrimSuffix(advice, "."))
+	}
+	if errs := conf.Validate(a.Managed, a.isUser()); len(errs) > 0 {
 		for _, e := range errs {
 			a.errorf("%s: %s", file, e)
 		}
-		a.errorf("fix %s by hand.", file)
+		a.errorf("%s", a.enabledAdvice())
 		return nil, errSilent
+	}
+	for _, name := range conf.Dropped {
+		a.warnf("%s; '%s' reports those that are broken.", a.droppedText(name), a.hint("status"))
+	}
+	if conf.Migrate && a.locked {
+		if err := config.CheckWritable(a.Managed, config.EnabledFile(a.Managed)); err != nil {
+			return nil, err
+		}
+		if err := config.SaveConfig(a.Managed, conf); err != nil {
+			return nil, fmt.Errorf("cannot move the enabled profiles from %s to %s: %w", file,
+				a.pretty(config.EnabledFile(a.Managed)), err)
+		}
+		a.printf("Moved the enabled profiles from %s (not used any more) to %s\n", file,
+			a.pretty(config.EnabledFile(a.Managed)))
 	}
 	return conf, nil
 }
 
-// notInitialized returns the error for a managed folder without aiplam configuration.
+// brokenLegacy tells that the configuration of an earlier version cannot be used because of a profile's file.
+func (a *App) brokenLegacy(e *config.ProfileError) string {
+	return fmt.Sprintf("%s: %v; fix it by hand (or delete it, leaving its links in place): it is needed to move the "+
+		"enabled profiles from %s", a.profileFile(e.Name), e.Err, a.pretty(config.LegacyFile(a.Managed)))
+}
+
+// droppedText tells that a profile of the configuration of an earlier version is not enabled, as its file is missing.
+func (a *App) droppedText(name string) string {
+	return fmt.Sprintf("profile '%s' is no longer enabled, as its file does not exist (%s is missing): its links, if "+
+		"any, are left in place", name, a.profileFile(name))
+}
+
+// enabledAdvice says what to do with a file of enabled profiles that is not valid.
+func (a *App) enabledAdvice() string {
+	if a.localUnusable() {
+		return fmt.Sprintf("check that %s is a folder that can be read.", a.pretty(config.LocalDir(a.Managed)))
+	}
+	file := a.pretty(config.ConfigFile(a.Managed))
+	return fmt.Sprintf("check that %s can be read, and fix it by hand (or delete it: no profile is enabled then, and the "+
+		"links are left in place).", file)
+}
+
+// localUnusable reports whether it cannot even be told if there is a file of enabled profiles, as its folder is not one
+// (or is a link that leads nowhere), or cannot be read.
+func (a *App) localUnusable() bool {
+	if config.CheckLocalDir(a.Managed) != nil {
+		return true
+	}
+	_, err := os.Lstat(config.EnabledFile(a.Managed))
+	return err != nil && !errors.Is(err, os.ErrNotExist)
+}
+
+// notInitialized returns the error for a managed folder without configuration.
 func (a *App) notInitialized() error {
 	arg := a.pretty(a.Managed)
 	if a.isUser() {
 		arg = "--user"
 	}
-	return fmt.Errorf("'%s' has a %s folder but no %s: run 'aiplam init %s --agent <agent>' to set it up",
-		a.pretty(a.Managed), config.DirName, config.ConfigName+config.FileExt, arg)
+	return fmt.Errorf("'%s' has a %s folder but no profiles: run 'aiplam init %s --agent <agent>' to set it up",
+		a.pretty(a.Managed), config.DirName, arg)
+}
+
+// change is how the file of an enabled profile compares with the profile as it is linked.
+type change int
+
+const (
+	unchanged change = iota
+	redefined        // the file says something else
+	gone             // the file does not exist
+	unusable         // the file cannot be read, or is not valid
+)
+
+// compare compares the file of an enabled profile with the profile as it is linked. It returns the profile its file
+// defines (when it is unchanged or redefined), and a text that tells the change.
+func (a *App) compare(linked *config.Profile) (prof *config.Profile, c change, text string) {
+	name := config.ProfileName(a.Managed, linked.Name)
+	file := a.profileFile(name)
+	prof, err := config.LoadProfile(a.Managed, name)
+	if err == nil {
+		if errs := prof.Validate(a.Managed, name, a.isUser()); len(errs) > 0 {
+			err = errs[0]
+		}
+	}
+	switch {
+	case errors.Is(err, config.ErrNoProfile):
+		return nil, gone, fmt.Sprintf("the enabled profile '%s' does not exist any more (%s is missing): its links are "+
+			"those it had; '%s' removes them", linked.Name, file, a.hint("profile disable "+linked.Name))
+	case err != nil:
+		return nil, unusable, fmt.Sprintf("the file of the enabled profile '%s' cannot be used, so its links are those it "+
+			"had: %s: %v; fix it by hand, and then run '%s'", linked.Name, file, err,
+			a.hint("profile enable "+linked.Name))
+	case !linked.Same(prof):
+		return prof, redefined, fmt.Sprintf("profile '%s' has changed (%s) since it was enabled, so it has to be enabled "+
+			"again: run '%s'", linked.Name, file, a.hint("profile enable "+name))
+	}
+	return prof, unchanged, ""
+}
+
+// warnChanged warns about the enabled profiles whose files have changed since they were enabled, except those named in
+// except (which the command is about to enable or disable).
+func (a *App) warnChanged(conf *config.Config, except ...string) {
+	for _, linked := range conf.Enabled {
+		skip := false
+		for _, name := range except {
+			skip = skip || config.SameProfile(a.Managed, linked.Name, name) || strings.EqualFold(linked.Name, name)
+		}
+		if skip {
+			continue
+		}
+		if _, c, text := a.compare(linked); c != unchanged {
+			a.warnf("%s.", text)
+		}
+	}
 }
 
 // profileState is a loaded profile.
@@ -709,6 +829,7 @@ type profileState struct {
 	name    string
 	prof    *config.Profile
 	enabled bool              // whether it is enabled (its playbooks are linked)
+	changed string            // for an enabled profile, how its file has changed since then, if it has (see compare)
 	entries []playbook.Entry  // its playbooks
 	targets []playbook.Target // its target folders, resolved
 }
@@ -908,7 +1029,7 @@ func groups(profiles []*profileState) []playbook.Group {
 // state is what commands that act on profiles work with.
 type state struct {
 	conf    *config.Config
-	enabled []*profileState // the enabled profiles (those whose file exists)
+	enabled []*profileState // the enabled profiles, as they are linked
 }
 
 // profile returns the enabled profile named name, or nil.
@@ -926,32 +1047,35 @@ func (a *App) profileFile(profile string) string {
 	return a.pretty(config.ProfileFile(a.Managed, profile))
 }
 
-// loadState loads the aiplam configuration and every enabled profile. An enabled profile whose file is missing makes
-// it fail, unless skipMissing is set: it is then left out, with a warning.
-func (a *App) loadState(skipMissing bool) (*state, error) {
+// loadState loads every enabled profile.
+func (a *App) loadState() (*state, error) {
 	conf, err := a.loadConfig()
 	if err != nil {
 		return nil, err
 	}
 	st := &state{conf: conf}
-	for _, name := range conf.Enabled {
-		if !config.ProfileExists(a.Managed, name) {
-			missing := fmt.Sprintf("the enabled profile '%s' does not exist (%s is missing): disable it with '%s', or "+
-				"create it again with '%s'", name, a.profileFile(name), a.hint("profile disable "+name),
-				a.hint("profile add "+name+" --agent <agent>"))
-			if !skipMissing {
-				return nil, errors.New(missing)
-			}
-			a.warnf("%s.", missing)
-			continue
-		}
-		s, err := a.loadProfileState(name, true)
+	for _, linked := range conf.Enabled {
+		s, err := a.linkedState(linked)
 		if err != nil {
 			return nil, err
 		}
 		st.enabled = append(st.enabled, s)
 	}
 	return st, nil
+}
+
+// linkedState builds the state of an enabled profile, as it is linked. It also returns the state when the profile's
+// target folders overlap (see newProfileState).
+func (a *App) linkedState(linked *config.Profile) (*profileState, error) {
+	prof, c, text := a.compare(linked)
+	if c == unchanged {
+		linked = prof // the same, written as in its file
+	}
+	s, err := a.newProfileState(linked, true)
+	if s != nil {
+		s.changed = text
+	}
+	return s, err
 }
 
 // loadProfileState loads a profile and builds its state; it fails when the profile is missing or not valid.
@@ -991,6 +1115,9 @@ func (a *App) selectProfiles(st *state, verb string) ([]*profileState, error) {
 	if len(a.Profiles) == 0 {
 		switch len(st.enabled) {
 		case 1:
+			if s := st.enabled[0]; s.changed != "" {
+				return nil, errors.New(s.changed)
+			}
 			return st.enabled, nil
 		case 0:
 			return nil, fmt.Errorf("no profile is enabled: choose the profile to %s with --profile", verb)
@@ -1001,6 +1128,9 @@ func (a *App) selectProfiles(st *state, verb string) ([]*profileState, error) {
 	var selected []*profileState
 	for _, name := range a.Profiles {
 		if s := st.profile(a.Managed, name); s != nil {
+			if s.changed != "" {
+				return nil, errors.New(s.changed)
+			}
 			selected = append(selected, s)
 			continue
 		}
@@ -1014,6 +1144,7 @@ func (a *App) selectProfiles(st *state, verb string) ([]*profileState, error) {
 		}
 		selected = append(selected, s)
 	}
+	a.warnChanged(st.conf, namesOf(selected)...)
 	return selected, nil
 }
 
@@ -1178,15 +1309,56 @@ func (a *App) cleanup(plan playbook.Plan) {
 	})
 }
 
-// checkWritable fails when the file of one of profiles cannot be saved (see config.CheckWritable), before anything is
-// changed.
+// checkWritable fails when the file of one of profiles cannot be saved (see config.CheckWritable), or that of the
+// enabled profiles, when one of them is enabled, before anything is changed.
 func (a *App) checkWritable(profiles []*profileState) error {
 	for _, s := range profiles {
 		if err := config.CheckWritable(a.Managed, config.ProfileFile(a.Managed, s.name)); err != nil {
 			return err
 		}
+		if s.enabled {
+			if err := a.checkEnabledWritable(); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
+}
+
+// checkEnabledWritable fails when the file of the enabled profiles cannot be saved, before anything is changed.
+func (a *App) checkEnabledWritable() error {
+	return config.CheckWritable(a.Managed, config.EnabledFile(a.Managed))
+}
+
+// saveProfiles saves the profiles in updated, which replace those in before (one by one), and, when any is enabled, the
+// enabled profiles with them. When saving fails, it puts back what was already saved, and returns the error and the
+// state to report (see undo): state, or what could not be put back.
+func (a *App) saveProfiles(conf *config.Config, before, updated []*profileState, state string) (string, error) {
+	saved := func(n int) []*config.Profile {
+		var profiles []*config.Profile
+		for _, s := range before[:n] {
+			profiles = append(profiles, s.prof)
+		}
+		return profiles
+	}
+	enabled := config.Config{Enabled: append([]*config.Profile{}, conf.Enabled...)}
+	changed := false
+	for i, u := range updated {
+		if err := config.SaveProfile(a.Managed, u.prof); err != nil {
+			return a.restoreProfiles(saved(i), state), err
+		}
+		for j, linked := range enabled.Enabled {
+			if u.enabled && linked.Name == u.name {
+				enabled.Enabled[j], changed = u.prof, true
+			}
+		}
+	}
+	if changed {
+		if err := config.SaveConfig(a.Managed, &enabled); err != nil {
+			return a.restoreProfiles(saved(len(updated)), state), err
+		}
+	}
+	return "", nil
 }
 
 // restoreProfiles saves back the profiles that a command had already saved when saving another one failed, and returns
@@ -1304,14 +1476,19 @@ func (a *App) conflictText(c playbook.Action) string {
 }
 
 // checkPlaybookFolders returns an error when a playbook folder is missing, or when one of its folders for the kinds
-// of its profile's targets lies outside the playbook folder (through a link).
-func (a *App) checkPlaybookFolders(e playbook.Entry, targets []playbook.Target) error {
+// of its profile's targets lies outside the playbook folder (through a link). changed is set when its profile is enabled
+// and its file has changed, so that commands cannot unregister the playbook.
+func (a *App) checkPlaybookFolders(e playbook.Entry, targets []playbook.Target, changed bool) error {
 	if _, err := os.Stat(e.Dir); err == nil && !fsutil.IsDir(e.Dir) {
 		return fmt.Errorf("playbook %s: playbook folder '%s' is not a folder", e.Label(), a.pretty(e.Dir))
 	}
 	if !fsutil.IsDir(e.Dir) {
-		return fmt.Errorf("playbook %s: playbook folder '%s' does not exist; restore it, or unregister the playbook",
-			e.Label(), a.pretty(e.Dir))
+		unregister := "unregister the playbook"
+		if changed {
+			unregister = "remove the playbook from " + a.profileFile(e.Profile) + " by hand"
+		}
+		return fmt.Errorf("playbook %s: playbook folder '%s' does not exist; restore it, or %s", e.Label(),
+			a.pretty(e.Dir), unregister)
 	}
 	for _, t := range targets {
 		dir := e.SourceDir(t.Kind)

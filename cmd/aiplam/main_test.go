@@ -124,7 +124,7 @@ func TestExecutable(t *testing.T) {
 		}
 	}
 	for _, dir := range []string{home, project} {
-		if _, err := os.Stat(filepath.Join(dir, ".aiplam", "aiplam-config.yaml")); err != nil {
+		if _, err := os.Stat(filepath.Join(dir, ".aiplam", ".local", "enabled-profiles.yaml")); err != nil {
 			t.Error(err)
 		}
 	}

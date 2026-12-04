@@ -109,7 +109,7 @@ playbooks:
 }
 
 // TestFilesOfVersion10 checks that a managed folder set up with aiplam 1.0.0 is used as it is, and that its files, when
-// written again, hold the same as 1.0.0 wrote (so that it can still read them, too).
+// written again, hold the same as 1.0.0 wrote; its aiplam-config.yaml becomes the file of the enabled profiles.
 func TestFilesOfVersion10(t *testing.T) {
 	e := newEnv(t)
 	project := e.mkdir(filepath.Join(e.root, "project"))
@@ -142,7 +142,11 @@ func TestFilesOfVersion10(t *testing.T) {
 	}
 	assertFiles := func() {
 		t.Helper()
+		e.assertMissing(config.LegacyFile(project))
 		for name, want := range files10 {
+			if name == "aiplam-config.yaml" {
+				continue // moved to the file of the enabled profiles
+			}
 			got, err := os.ReadFile(filepath.Join(config.Dir(project), name))
 			if err != nil || withoutComments(string(got)) != withoutComments(want) {
 				t.Errorf("%s (%v):\n%s\nwant:\n%s", name, err, got, want)
@@ -158,7 +162,14 @@ func TestFilesOfVersion10(t *testing.T) {
 			t.Errorf("list: missing %q in:\n%s", want, out)
 		}
 	}
+	// Commands that only read move nothing.
+	if !exists(config.LegacyFile(project)) || exists(config.LocalDir(project)) {
+		t.Fatal("status or list changed the configuration")
+	}
 	e.mustFail(ExitOK, []string{"up to date"}, "update", "x", "-p", "default")
+	if exists(config.LegacyFile(project)) || e.enabled(project) != "default,claude" {
+		t.Fatalf("not moved; enabled: %s", e.enabled(project))
+	}
 	e.mustFail(ExitOK, []string{"up to date"}, "update", "y", "-p", "claude")
 	assertLinked()
 

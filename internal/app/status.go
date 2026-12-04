@@ -38,14 +38,15 @@ root is), and its enabled profiles, with their agents. It warns when a profile's
 agent template.
 
 Then it reports everything that needs attention, and exits with 1 if there is anything:
-  - problems in the configuration files (aiplam-config.yaml and the enabled profiles' files);
+  - problems in the configuration files;
+  - the enabled profiles whose files have changed since they were enabled (edited by hand, or by a 'git pull'), which
+    'aiplam profile enable' brings up to date;
   - missing playbook folders;
   - for each playbook of the enabled profiles, the links that 'aiplam update' would create or remove, or the reasons
     it would refuse to;
   - in the target folders of every profile, the links that belong to no playbook of the enabled profiles and are
-    broken, or lead into a registered playbook folder: aiplam leaves those when the configuration is changed by hand
-    (such as disabling a profile or changing a mapping), and they get in the way of the playbook's own links, so they
-    must be removed by hand, even if you made them yourself;
+    broken, or lead into a registered playbook folder: they get in the way of the playbook's own links, so they must be
+    removed by hand, even if you made them yourself;
   - target folders (or their parents) and playbook subfolders that are files, not folders.
 It also warns, without counting them, about the profiles that are not enabled and not valid (they cannot be enabled
 until they are fixed), about the artifacts that cannot be linked because they are files and, on Windows, links to
@@ -145,66 +146,64 @@ func (a *App) cmdStatus(args []string) error {
 		a.warnf(format, args...)
 	}
 
-	file := a.pretty(config.ConfigFile(a.Managed))
-	conf, err := config.LoadConfig(a.Managed)
+	conf, err := config.LoadConfig(a.Managed, a.isUser())
 	if errors.Is(err, config.ErrNotInitialized) {
 		return a.notInitialized()
 	}
+	file := a.pretty(config.ConfigFile(a.Managed))
+	if broken := (*config.ProfileError)(nil); errors.As(err, &broken) {
+		problem("%s", a.brokenLegacy(broken))
+		a.errorf("nothing else was checked.")
+		return errSilent
+	}
 	if err == nil {
-		for _, e := range conf.Validate() {
+		for _, e := range conf.Validate(a.Managed, a.isUser()) {
 			problem("%s: %s", file, e)
 		}
 	} else {
 		problem("%s: %s", file, err)
 	}
 	if attention > 0 {
-		a.errorf("fix %s by hand; nothing else was checked.", file)
+		a.errorf("%s Nothing else was checked.", a.enabledAdvice())
 		return errSilent
+	}
+	for _, name := range conf.Dropped {
+		problem("%s", a.droppedText(name))
 	}
 
 	st := &state{conf: conf}
-	for _, name := range conf.Enabled {
-		pfile := a.profileFile(name)
-		if !config.ProfileExists(a.Managed, name) {
-			problem("the enabled profile '%s' does not exist (%s is missing): disable it with '%s', or create it again "+
-				"with '%s'", name, pfile, a.hint("profile disable "+name), a.hint("profile add "+name+" --agent <agent>"))
-			continue
-		}
-		name = config.ProfileName(a.Managed, name)
-		prof, err := config.LoadProfile(a.Managed, name)
-		if err != nil {
-			problem("%s: %s", pfile, err)
-			continue
-		}
-		if errs := prof.Validate(a.Managed, name, a.isUser()); len(errs) > 0 {
-			for _, e := range errs {
-				problem("%s: %s", pfile, e)
-			}
-			continue
-		}
-		s, err := a.newProfileState(prof, true)
+	failed := 0
+	for _, linked := range conf.Enabled {
+		s, err := a.linkedState(linked)
 		if err != nil {
 			problem("%s", err)
+			failed++
 			continue
+		}
+		if s.changed != "" {
+			problem("%s", s.changed)
 		}
 		st.enabled = append(st.enabled, s)
 	}
 	a.printProfiles(st.enabled)
 	others := a.otherProfiles(conf)
-	if attention > 0 {
-		a.errorf("%d problem(s) in the profile files: fix them by hand; nothing else was checked.", attention)
+	if failed > 0 {
+		a.errorf("%d problem(s) in the profile files: fix them by hand; nothing else was checked.", failed)
 		return errSilent
 	}
 
 	// Every playbook of the enabled profiles, planned together: what 'aiplam update' would change for each.
 	scope := map[playbook.Key]bool{}
 	for _, s := range st.enabled {
+		if s.changed != "" {
+			continue // update refuses it until it is enabled again
+		}
 		if err := a.checkTargetFolders(s); err != nil {
 			problem("%s", err)
 			continue
 		}
 		for _, e := range s.entries {
-			if err := a.checkPlaybookFolders(e, s.targets); err != nil {
+			if err := a.checkPlaybookFolders(e, s.targets, false); err != nil {
 				problem("%s", err)
 				continue
 			}
@@ -230,12 +229,33 @@ func (a *App) cmdStatus(args []string) error {
 	}
 
 	// Links that belong to no playbook of the enabled profiles (those that do are covered above), in the target folders
-	// of every profile: broken ones, and those leading into a registered playbook folder, left behind by hand edits of
-	// the configuration (a profile no longer enabled, a mapping changed...). Links elsewhere are not aiplam's.
+	// of every profile: broken ones, and those leading into a registered playbook folder, made by hand or left behind
+	// (when the file of the enabled profiles was lost, for example). Links elsewhere are not aiplam's.
 	var registered []string
 	seen := map[string]bool{}
 	var dirs []string
 	all := append(append([]*profileState{}, st.enabled...), others...)
+	// And those of the enabled profiles that have changed, as their files define them now: what is there gets in the way
+	// of enabling them again.
+	for _, linked := range conf.Enabled {
+		if prof, c, _ := a.compare(linked); c == redefined {
+			s, err := a.newProfileState(prof, false)
+			if err == nil {
+				err = a.checkTargetFolders(s)
+			}
+			if err == nil {
+				all = append(all, s)
+				for _, e := range s.entries {
+					if err == nil {
+						err = a.checkPlaybookFolders(e, s.targets, true)
+					}
+				}
+			}
+			if err != nil {
+				problem("%s: %s; the profile cannot be enabled again until it is fixed", a.profileFile(prof.Name), err)
+			}
+		}
+	}
 	for _, s := range all {
 		for _, e := range s.entries {
 			registered = append(registered, e.Dir)
@@ -288,9 +308,8 @@ func (a *App) cmdStatus(args []string) error {
 			for _, r := range registered {
 				if fsutil.Within(fsutil.Canonical(current), r) {
 					problem("%s -> %s leads into a registered playbook folder, but it belongs to no playbook of the "+
-						"enabled profiles: aiplam leaves such links when the configuration is changed by hand, and they "+
-						"get in the way of the playbook's own links; remove it by hand (if you made it yourself, too)",
-						a.pretty(link), a.pretty(current))
+						"enabled profiles, and it gets in the way of the playbook's own links; remove it by hand (even if "+
+						"you made it yourself, or an interrupted command left it)", a.pretty(link), a.pretty(current))
 					break
 				}
 			}

@@ -76,7 +76,8 @@ var initUsage = `Usage: aiplam init <folder> (--agent AGENT | --folder KIND:FOLD
        aiplam init --user (--agent AGENT | --folder KIND:FOLDER...) [--profile PROFILE...]
 
 Makes <folder> (or, with --user, the home folder) a managed folder:
-  - creates <folder>/.aiplam, holding its configuration (aiplam-config.yaml, and one <profile>.yaml per profile);
+  - creates <folder>/.aiplam, holding its configuration (one <profile>.yaml per profile, and the
+    enabled ones in .local, which git ignores);
   - creates its first profiles (by default, one named 'default'), all with the same target folders, and enables them.
 
 From then on, commands run inside <folder> use its configuration, unless a managed folder below it is nearer: each
@@ -153,9 +154,8 @@ func (a *App) cmdInit(args []string) (err error) {
 	}
 	if created {
 		// Another init may have taken the lock first, and set the folder up meanwhile: it is no longer this one's.
-		_, cerr := os.Lstat(config.ConfigFile(a.Managed))
 		profiles, perr := config.Profiles(a.Managed)
-		created = errors.Is(cerr, os.ErrNotExist) && perr == nil && len(profiles) == 0
+		created = !exists(config.ConfigFile(a.Managed)) && perr == nil && len(profiles) == 0
 	}
 	// A failed init removes the .aiplam folder it created, so that the folder does not become a managed folder without
 	// configuration (which would shadow the managed folders above it). Only the init that holds the lock does it, and
@@ -177,27 +177,17 @@ func (a *App) cmdInit(args []string) (err error) {
 		}()
 	}
 	file := config.ConfigFile(a.Managed)
-	if _, err := os.Lstat(file); err == nil { // anything there, even a broken link
-		return fmt.Errorf("'%s' is already a managed folder: %s exists. Manage its profiles with 'aiplam profile'",
-			a.pretty(a.Managed), a.pretty(file))
-	}
 	existing, err := config.Profiles(a.Managed)
 	if err != nil {
 		return err
 	}
-	for _, profile := range profiles {
-		for _, other := range existing {
-			if strings.EqualFold(other, profile) {
-				profile = other // the same profile on a disk that ignores case: never two files for it
-			}
-		}
-		if config.ProfileExists(a.Managed, profile) {
-			// Left by an earlier setup whose configuration file was lost: overwriting it would lose its playbooks.
-			return fmt.Errorf("%s already exists, from an earlier setup of this managed folder whose %s is missing: to "+
-				"keep its profiles, recreate %s by hand, listing the profiles to enable (for example 'enabled: [%s]'); "+
-				"or choose other profile names with --profile", a.profileFile(profile), a.pretty(file),
-				config.ConfigName+config.FileExt, profile)
-		}
+	if len(existing) > 0 {
+		return fmt.Errorf("'%s' is already a managed folder: it has profiles (%s). Manage them with 'aiplam profile'",
+			a.pretty(a.Managed), quotedList(existing))
+	}
+	if exists(file) { // anything there, even a broken link
+		return fmt.Errorf("'%s' is already a managed folder: %s exists. Manage its profiles with 'aiplam profile'",
+			a.pretty(a.Managed), a.pretty(file))
 	}
 	// The target folders as they are on disk (once links are resolved), as every later command checks them.
 	if err := a.checkNewTargets(profiles[0], targets); err != nil {
@@ -206,6 +196,7 @@ func (a *App) cmdInit(args []string) (err error) {
 	a.showManaged()
 	// On a failure, the profiles already written are removed, so that init can simply be run again.
 	var written []string
+	enabled := &config.Config{}
 	undo := func(err error) error {
 		for _, profile := range written {
 			_ = os.Remove(config.ProfileFile(a.Managed, profile))
@@ -213,15 +204,16 @@ func (a *App) cmdInit(args []string) (err error) {
 		return err
 	}
 	for _, profile := range profiles {
-		if err := config.SaveProfile(a.Managed, &config.Profile{Name: profile, Agent: agent, Targets: targets}); err != nil {
+		prof := &config.Profile{Name: profile, Agent: agent, Targets: targets}
+		if err := config.SaveProfile(a.Managed, prof); err != nil {
 			return undo(err)
 		}
+		enabled.Enabled = append(enabled.Enabled, prof)
 		written = append(written, profile)
 	}
-	if err := config.SaveConfig(a.Managed, &config.Config{Enabled: profiles}); err != nil {
+	if err := config.SaveConfig(a.Managed, enabled); err != nil {
 		return undo(err)
 	}
-	a.printf("Created %s\n", a.pretty(file))
 	for _, profile := range profiles {
 		a.printf("Created profile '%s' (%s), with agent %s, enabled\n", profile, a.profileFile(profile), agent)
 	}
@@ -323,7 +315,7 @@ func (a *App) cmdAdd(args []string) error {
 		return fmt.Errorf("playbook folder '%s' does not exist", p.positional[1])
 	}
 
-	st, err := a.loadState(false)
+	st, err := a.loadState()
 	if err != nil {
 		return err
 	}
@@ -368,7 +360,7 @@ func (a *App) cmdAdd(args []string) error {
 			return err
 		}
 		e := u.entries[len(u.entries)-1]
-		if err := a.checkPlaybookFolders(e, u.targets); err != nil {
+		if err := a.checkPlaybookFolders(e, u.targets, false); err != nil {
 			return err
 		}
 		if u.enabled {
@@ -409,14 +401,8 @@ func (a *App) cmdAdd(args []string) error {
 	if err := playbook.Apply(plan, a.printAction); err != nil {
 		return fmt.Errorf("%w; the playbook was not registered: fix the problem and add it again", err)
 	}
-	for i, u := range updated {
-		if err := config.SaveProfile(a.Managed, u.prof); err != nil {
-			var saved []*config.Profile
-			for _, s := range selected[:i] {
-				saved = append(saved, s.prof)
-			}
-			return a.undo(plan, err, a.restoreProfiles(saved, "the playbook was not registered"))
-		}
+	if state, err := a.saveProfiles(st.conf, selected, updated, "the playbook was not registered"); err != nil {
+		return a.undo(plan, err, state)
 	}
 	if total == 0 {
 		a.warnf("no artifacts were found in '%s' for the kinds of the profile(s): check the subfolders and formats "+
@@ -514,7 +500,7 @@ func (a *App) cmdUpdate(args []string) error {
 			a.printf("Nothing to update for playbook %s: %s.\n", sel.entry.Label(), a.notEnabledNote(sel.profile.name))
 			continue
 		}
-		if err := a.checkPlaybookFolders(sel.entry, sel.profile.targets); err != nil {
+		if err := a.checkPlaybookFolders(sel.entry, sel.profile.targets, false); err != nil {
 			return err
 		}
 		if err := a.checkTargetFolders(sel.profile); err != nil {
@@ -575,7 +561,7 @@ type selectionState struct {
 
 // load loads the state and chooses, in each profile acted on (see selectProfiles), the playbook args designate.
 func (a *App) load(args []string, verb string) (*selectionState, error) {
-	st, err := a.loadState(false)
+	st, err := a.loadState()
 	if err != nil {
 		return nil, err
 	}
@@ -628,7 +614,7 @@ func (a *App) cmdRemove(args []string) error {
 	if err != nil {
 		return err
 	}
-	var updated []*profileState
+	var before, updated []*profileState
 	scope := map[playbook.Key]bool{}
 	for _, sel := range st.selections {
 		prof := *sel.profile.prof
@@ -642,7 +628,7 @@ func (a *App) cmdRemove(args []string) error {
 		if err != nil {
 			return err
 		}
-		updated = append(updated, u)
+		before, updated = append(before, sel.profile), append(updated, u)
 		if u.enabled {
 			scope[sel.entry.Key()] = true
 		}
@@ -661,14 +647,8 @@ func (a *App) cmdRemove(args []string) error {
 	if err := playbook.Apply(plan, a.printAction); err != nil {
 		return fmt.Errorf("%w; the playbook is still registered: fix the problem and remove it again", err)
 	}
-	for i, u := range updated {
-		if err := config.SaveProfile(a.Managed, u.prof); err != nil {
-			var saved []*config.Profile
-			for _, sel := range st.selections[:i] {
-				saved = append(saved, sel.profile.prof)
-			}
-			return a.undo(plan, err, a.restoreProfiles(saved, "the playbook is still registered"))
-		}
+	if state, err := a.saveProfiles(st.conf, before, updated, "the playbook is still registered"); err != nil {
+		return a.undo(plan, err, state)
 	}
 	a.cleanup(plan)
 	for i, u := range updated {

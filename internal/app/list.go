@@ -63,11 +63,12 @@ func (a *App) cmdList(args []string) error {
 		return err
 	}
 	a.printHeader()
-	st, err := a.loadState(true)
+	st, err := a.loadState()
 	if err != nil {
 		return err
 	}
 	a.printProfiles(st.enabled)
+	a.warnChanged(st.conf)
 	if len(st.enabled) == 0 {
 		a.printf("\n")
 		a.hintf("No profile is enabled: enable one with '%s' ('%s' lists them).",

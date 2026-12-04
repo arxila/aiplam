@@ -20,9 +20,10 @@
 // configuration lives in the .aiplam folder (the aiplam configuration folder) of its managed folder (the user's home
 // folder, or any other folder, such as a project's):
 //
-//   - aiplam-config.yaml, the aiplam configuration: the enabled profiles.
 //   - <profile>.yaml, one file per profile: its target folders (where the artifacts of each kind are linked) and the
 //     playbooks registered in it. Only the enabled profiles' playbooks are linked.
+//   - .local/enabled-profiles.yaml, the enabled profiles, each as it was when it was enabled (or last changed by a
+//     command): what is linked in this copy of the managed folder. It is never shared (see enabled.go).
 package config
 
 import (
@@ -50,8 +51,6 @@ import (
 const (
 	// DirName is the name of the aiplam configuration folder in a managed folder.
 	DirName = ".aiplam"
-	// ConfigName is the name (without extension) of the aiplam configuration file. It cannot be a profile name.
-	ConfigName = "aiplam-config"
 	// FileExt is the extension of the configuration files.
 	FileExt = ".yaml"
 	// DefaultProfile is the profile that 'aiplam init' creates when no profile is given.
@@ -59,17 +58,11 @@ const (
 )
 
 var (
-	// ErrNotInitialized is returned by LoadConfig when the aiplam configuration file does not exist.
+	// ErrNotInitialized is returned by LoadConfig when the managed folder has no configuration.
 	ErrNotInitialized = errors.New("not initialized")
 	// ErrNoProfile is returned by LoadProfile when the profile's file does not exist.
 	ErrNoProfile = errors.New("no such profile")
 )
-
-// Config is the content of aiplam-config.yaml.
-type Config struct {
-	// Enabled are the profiles whose playbooks are linked (possibly none).
-	Enabled []string `yaml:"enabled"`
-}
 
 // Profile is the content of a profile's file.
 type Profile struct {
@@ -262,11 +255,6 @@ func Dir(managed string) string {
 	return filepath.Join(managed, DirName)
 }
 
-// ConfigFile returns the path of the aiplam configuration file of a managed folder.
-func ConfigFile(managed string) string {
-	return filepath.Join(Dir(managed), ConfigName+FileExt)
-}
-
 // ProfileFile returns the path of a profile's file.
 func ProfileFile(managed, profile string) string {
 	return filepath.Join(Dir(managed), profile+FileExt)
@@ -357,7 +345,7 @@ func ValidName(name string) bool {
 // ValidProfileName reports whether name can be a profile name: letters, digits, '_' and '-', starting with a letter or
 // digit, and not the name of the aiplam configuration file.
 func ValidProfileName(name string) bool {
-	return profileNameRegexp.MatchString(name) && !strings.EqualFold(name, ConfigName)
+	return profileNameRegexp.MatchString(name) && !strings.EqualFold(name, LegacyName)
 }
 
 // ValidKind reports whether kind can be the name of a kind of artifact: not empty, not starting with '.', and without
@@ -571,23 +559,6 @@ func readFile(file string) ([]byte, error) {
 	return os.ReadFile(file)
 }
 
-// LoadConfig reads and parses the aiplam configuration file. It returns ErrNotInitialized when the file does not
-// exist. Use Validate for semantic checks.
-func LoadConfig(managed string) (*Config, error) {
-	data, err := readFile(ConfigFile(managed))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, ErrNotInitialized
-	}
-	if err != nil {
-		return nil, err
-	}
-	conf := &Config{}
-	if err := parse(data, conf); err != nil && !errors.Is(err, errEmpty) {
-		return nil, err
-	}
-	return conf, nil
-}
-
 // LoadProfile reads and parses a profile's file. It returns ErrNoProfile when the file does not exist. Use Validate
 // for semantic checks.
 func LoadProfile(managed, profile string) (*Profile, error) {
@@ -639,32 +610,9 @@ func emptyDocument(doc *yaml.Node) bool {
 	return len(doc.Content) == 1 && n.Kind == yaml.ScalarNode && n.Tag == "!!null" && n.Value == ""
 }
 
-// SaveConfig writes the aiplam configuration file, replacing it atomically.
-func SaveConfig(managed string, conf *Config) error {
-	if conf.Enabled == nil {
-		copied := *conf
-		copied.Enabled = []string{}
-		conf = &copied
-	}
-	return save(managed, ConfigFile(managed), conf,
-		"# aiplam (AI Playbook Manager) configuration of this managed folder.\n"+
-			"# enabled: the profiles whose playbooks are linked; change them with 'aiplam profile enable',\n"+
-			"#   'aiplam profile disable' and 'aiplam profile switch'.\n")
-}
-
 // SaveProfile writes a profile's file, replacing it atomically.
 func SaveProfile(managed string, s *Profile) error {
-	if s.Playbooks == nil || s.Targets == nil {
-		copied := *s
-		if copied.Playbooks == nil {
-			copied.Playbooks = []Playbook{}
-		}
-		if copied.Targets == nil {
-			copied.Targets = Targets{}
-		}
-		s = &copied
-	}
-	return save(managed, ProfileFile(managed, s.Name), s, fmt.Sprintf(
+	return save(managed, ProfileFile(managed, s.Name), s.writable(), fmt.Sprintf(
 		"# aiplam (AI Playbook Manager) profile '%s'.\n"+
 			"# agent: the agent template the target folders were taken from, or '%s' if they were given by hand.\n"+
 			"#   aiplam only uses it to warn ('aiplam status', 'aiplam list') when the target folders no longer match\n"+
@@ -675,6 +623,18 @@ func SaveProfile(managed string, s *Profile) error {
 			"#   mappings are those given with 'aiplam add --folder' (other kinds use the subfolder named like the kind,\n"+
 			"#   and the format '<name>-*').\n",
 		s.Name, CustomAgent, CustomAgent))
+}
+
+// writable returns the profile as it is written: with empty lists instead of none.
+func (s *Profile) writable() *Profile {
+	copied := *s
+	if copied.Playbooks == nil {
+		copied.Playbooks = []Playbook{}
+	}
+	if copied.Targets == nil {
+		copied.Targets = Targets{}
+	}
+	return &copied
 }
 
 // CheckWritable returns an error when saving file, a configuration file of the managed folder managed, would be
@@ -750,21 +710,24 @@ func linkHops(file string) ([]string, error) {
 	return nil, errors.New("too many links")
 }
 
-// otherConfiguration fails when target lies in a folder holding another managed folder's configuration file: the
+// otherConfiguration fails when target lies in a folder holding another managed folder's configuration: the
 // configuration folder of a managed folder nested in managed (whatever its name, as its .aiplam folder may be a link to
-// it), whose commands use it as theirs. A folder without a configuration file is no managed folder's (a dotfiles
-// folder holding profiles, in GNU Stow's layout), and neither is one whose configuration file is managed's own (the
-// dotfiles folder that managed's configuration files are links to, or managed's own .aiplam folder).
+// it), whose commands use it as theirs. It is told by its file of enabled profiles: a folder without one is no managed
+// folder's in use (a dotfiles folder holding profiles, in GNU Stow's layout), and neither is one whose file is
+// managed's own (the dotfiles folder that managed's configuration files are links to, or managed's own .aiplam folder).
+// The configuration file of versions 1.0 and 1.1 does not tell it: it stays in a dotfiles folder once the link to it is
+// removed (see removeLegacy).
 func otherConfiguration(managed, target string) error {
-	dir := filepath.Dir(target)
-	otherConf, err := os.Stat(filepath.Join(dir, ConfigName+FileExt))
-	if err != nil || !otherConf.Mode().IsRegular() { // a folder with that name is no configuration file
+	file := filepath.Join(filepath.Dir(target), LocalDirName, EnabledName+FileExt)
+	other, err := os.Stat(file)
+	if err != nil || !other.Mode().IsRegular() { // a folder with that name is no configuration file
 		return nil
 	}
-	if ownConf, err := os.Stat(ConfigFile(managed)); err == nil && os.SameFile(ownConf, otherConf) {
+	if own, err := os.Stat(EnabledFile(managed)); err == nil && os.SameFile(own, other) {
 		return nil
 	}
-	return fmt.Errorf("it is in '%s', which holds the configuration of another managed folder", dir)
+	return fmt.Errorf("it is in '%s', which holds the configuration of another managed folder (its '%s')",
+		filepath.Dir(target), file)
 }
 
 func save(managed, file string, v any, header string) error {
@@ -837,33 +800,6 @@ func replace(tmpName, file string, data []byte) error {
 		return err
 	}
 	return nil
-}
-
-// Validate checks the aiplam configuration and returns every problem found. It does not check that the enabled
-// profiles exist.
-func (c *Config) Validate() []error {
-	var errs []error
-	for i, profile := range c.Enabled {
-		if !ValidProfileName(profile) {
-			errs = append(errs, fmt.Errorf("enabled profile '%s' is not a valid profile name", profile))
-		}
-		for j := 0; j < i; j++ {
-			if strings.EqualFold(profile, c.Enabled[j]) {
-				errs = append(errs, fmt.Errorf("profile '%s' is listed more than once under 'enabled'", profile))
-			}
-		}
-	}
-	return errs
-}
-
-// IsEnabled reports whether profile is one of the enabled profiles.
-func (c *Config) IsEnabled(managed, profile string) bool {
-	for _, e := range c.Enabled {
-		if SameProfile(managed, e, profile) {
-			return true
-		}
-	}
-	return false
 }
 
 // ValidFolder reports whether folder can be a playbook's stored folder: a relative path (from the managed folder), in

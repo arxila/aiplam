@@ -179,11 +179,23 @@ func (e *env) profile(managed, name string) *config.Profile {
 
 func (e *env) enabled(managed string) string {
 	e.t.Helper()
-	conf, err := config.LoadConfig(managed)
+	conf, err := config.LoadConfig(managed, managed == e.home)
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	return strings.Join(conf.Enabled, ",")
+	return strings.Join(conf.Names(), ",")
+}
+
+// enableByHand writes the file of the enabled profiles with the profiles named, as their files define them.
+func (e *env) enableByHand(managed string, names ...string) {
+	e.t.Helper()
+	conf := &config.Config{}
+	for _, name := range names {
+		conf.Enabled = append(conf.Enabled, e.profile(managed, name))
+	}
+	if err := config.SaveConfig(managed, conf); err != nil {
+		e.t.Fatal(err)
+	}
 }
 
 // writeProfile replaces the content of a profile's file.
@@ -202,7 +214,7 @@ func TestCommandsNeedManagedFolder(t *testing.T) {
 	}
 	// A .aiplam folder without configuration.
 	e.mkdir(filepath.Join(e.home, ".aiplam"))
-	e.mustFail(ExitFailure, []string{"has a .aiplam folder but no aiplam-config.yaml", "aiplam init --user"},
+	e.mustFail(ExitFailure, []string{"has a .aiplam folder but no profiles", "aiplam init --user"},
 		"status", "--user")
 }
 
@@ -307,10 +319,10 @@ func TestInit(t *testing.T) {
 	// A leftover profile file without configuration is not overwritten.
 	leftover := e.mkdir(filepath.Join(e.root, "leftover"))
 	e.mustRun(ExitOK, "init", leftover, "-a", "claude")
-	if err := os.Remove(config.ConfigFile(leftover)); err != nil {
+	if err := os.RemoveAll(config.LocalDir(leftover)); err != nil {
 		t.Fatal(err)
 	}
-	e.mustFail(ExitFailure, []string{"already exists, from an earlier setup"}, "init", leftover, "-a", "claude")
+	e.mustFail(ExitFailure, []string{"already a managed folder: it has profiles ('default')"}, "init", leftover, "-a", "claude")
 
 	// In a git repository, init says that the links must be ignored.
 	repo := e.mkdir(filepath.Join(e.root, "repo"))
@@ -552,6 +564,7 @@ func TestStatus(t *testing.T) {
 	if err := config.SaveProfile(e.home, prof); err != nil {
 		t.Fatal(err)
 	}
+	e.enableByHand(e.home, "default")
 	e.mustFail(ExitFailure, []string{"'aiplam update x' would link ~/.claude/skills/x-new",
 		"broken link ~/.claude/skills/stray", "its target folders no longer match those of its agent template 'claude'",
 		"2 item(s) need attention"}, "status")
@@ -563,8 +576,8 @@ func TestStatus(t *testing.T) {
 		"status")
 	// Invalid and missing profiles.
 	e.writeProfile(e.home, "default", "name: other\nagent: claude\ntargets: {}\nplaybooks: []\n")
-	e.mustFail(ExitFailure, []string{"name 'other' does not match", "nothing else was checked"}, "status")
-	e.mustFail(ExitFailure, []string{"name 'other' does not match"}, "list")
+	e.mustFail(ExitFailure, []string{"name 'other' does not match"}, "status")
+	e.mustFail(ExitOK, []string{"name 'other' does not match"}, "list")
 	if err := os.Remove(config.ProfileFile(e.home, "default")); err != nil {
 		t.Fatal(err)
 	}
@@ -751,6 +764,8 @@ func TestAppData(t *testing.T) {
 		"%APPDATA%/home/.aiplam/x": "lies inside .aiplam",
 	} {
 		e.writeProfile(e.home, "default", "name: default\nagent: custom\ntargets:\n  skills: '"+folder+"'\n")
+		e.mustFail(ExitFailure, []string{msg}, "profile", "enable", "default")
+		e.enableByHand(e.home, "default")
 		e.mustFail(ExitFailure, []string{msg}, "status")
 	}
 }
@@ -1383,7 +1398,7 @@ func TestConfigurationFileLinks(t *testing.T) {
 	if err := symlink(t, filepath.Join(e.root, "gone.yaml"), broken); err != nil {
 		t.Fatal(err)
 	}
-	e.mustFail(ExitFailure, []string{"already exists"}, "init", project, "-a", "standard")
+	e.mustFail(ExitFailure, []string{"it has profiles ('default')"}, "init", project, "-a", "standard")
 	if !isLink(broken) {
 		t.Fatal("the broken link was replaced")
 	}
@@ -1398,7 +1413,7 @@ func TestConfigurationFileLinks(t *testing.T) {
 	keptLink := filepath.Join(other, ".agents", "skills", "k-a")
 	file, conf := config.ProfileFile(other, "default"), config.ConfigFile(other)
 	sharedFile := filepath.Join(other, "dotfiles", "aiplam", "default.yaml")
-	sharedConf := filepath.Join(other, "dotfiles", "aiplam", "aiplam-config.yaml")
+	sharedConf := filepath.Join(other, "dotfiles", "aiplam", "enabled-profiles.yaml")
 	moveAndLink(file, sharedFile)
 	moveAndLink(conf, sharedConf)
 	pb := e.playbook("pb", "x-a")
@@ -1408,7 +1423,7 @@ func TestConfigurationFileLinks(t *testing.T) {
 	}
 	e.assertLink(filepath.Join(other, ".agents", "skills", "x-a"), filepath.Join(pb, "skills", "x-a"))
 	e.mustRun(ExitOK, "profile", "disable", "default")
-	if !isLink(conf) || strings.Contains(read(sharedConf), "- default") {
+	if !isLink(conf) || strings.Contains(read(sharedConf), "name: default") {
 		t.Fatalf("the configuration was not saved through its link (still a link: %v):\n%s", isLink(conf),
 			read(sharedConf))
 	}
@@ -1445,7 +1460,7 @@ func TestConfigurationFileLinks(t *testing.T) {
 	}
 	e.assertMissing(filepath.Join(other, ".agents", "skills", "x-a"))
 	e.assertLink(keptLink, filepath.Join(kept, "skills", "k-a"))
-	outsideConf := filepath.Join(e.root, "dotfiles", "aiplam-config.yaml")
+	outsideConf := filepath.Join(e.root, "dotfiles", "enabled-profiles.yaml")
 	if err := os.Remove(conf); err != nil {
 		t.Fatal(err)
 	}
@@ -1644,19 +1659,18 @@ func TestStatusReportsLeftoverLinks(t *testing.T) {
 		"a registered playbook folder, but it belongs to no playbook of the enabled profiles", "1 item(s)"}, "status")
 
 	// A playbook's mapping changed by hand (here, its name, so its format): the old links are reported too.
-	if err := config.SaveConfig(e.home, &config.Config{Enabled: []string{"default"}}); err != nil {
-		t.Fatal(err)
-	}
 	prof := e.profile(e.home, "default")
 	prof.Playbooks[0].Name = "z"
 	if err := config.SaveProfile(e.home, prof); err != nil {
 		t.Fatal(err)
 	}
+	e.enableByHand(e.home, "default")
 	e.mustFail(ExitFailure, []string{"leads into a registered playbook folder"}, "status")
 	prof.Playbooks[0].Name = "x"
 	if err := config.SaveProfile(e.home, prof); err != nil {
 		t.Fatal(err)
 	}
+	e.enableByHand(e.home, "default")
 	e.mustRun(ExitOK, "status")
 
 	// Links to elsewhere are not aiplam's: not reported. A profile that is not enabled and not valid is warned about,
@@ -1697,9 +1711,7 @@ func TestStatusReportsEachConflictOnce(t *testing.T) {
 	pb := e.playbook("pb", "x-a")
 	e.mustRun(ExitOK, "add", "x", pb, "-p", "a,b")
 	// Both enabled by hand: the same playbook in two enabled profiles is one problem.
-	if err := config.SaveConfig(e.home, &config.Config{Enabled: []string{"a", "b"}}); err != nil {
-		t.Fatal(err)
-	}
+	e.enableByHand(e.home, "a", "b")
 	_, errOut := e.mustRun(ExitFailure, "status")
 	const same = "the same playbook can only be in two enabled profiles whose target folders do not overlap"
 	if n := strings.Count(errOut, same); n != 1 {
@@ -1757,13 +1769,12 @@ func TestBrokenProfileCanBeDisabled(t *testing.T) {
 	e.mustRun(ExitOK, "add", "x", pb, "-p", "a")
 	e.writeProfile(e.home, "b", "name: B\nagent: standard\ntargets:\n  skills: .agents/skills\n")
 	e.mustFail(ExitFailure, []string{"it must be 'b'"}, "status")
-	// Enabling needs every enabled profile, but disabling and removing work around a broken one.
+	// What is linked for it is known, so the others can be changed, and it can be disabled and removed.
 	e.mustRun(ExitOK, "profile", "add", "c", "-a", "standard")
-	e.mustFail(ExitFailure, []string{"it must be 'b'"}, "profile", "enable", "c")
-	_, errOut := e.mustRun(ExitOK, "profile", "disable", "b")
-	if !contains(errOut, "profile 'b' cannot be loaded") {
-		t.Fatalf("want a warning: %s", errOut)
-	}
+	e.mustFail(ExitOK, []string{"it must be 'b'"}, "profile", "enable", "c")
+	e.mustRun(ExitOK, "profile", "disable", "c")
+	e.mustFail(ExitFailure, []string{"it must be 'b'"}, "profile", "enable", "b")
+	e.mustRun(ExitOK, "profile", "disable", "b")
 	e.assertLink(filepath.Join(e.homeSkills(), "x-a"), filepath.Join(pb, "skills", "x-a"))
 	e.mustRun(ExitOK, "profile", "remove", "b")
 	if config.ProfileExists(e.home, "b") || e.enabled(e.home) != "a" {
@@ -1820,7 +1831,7 @@ func TestFailedInitIsUndone(t *testing.T) {
 	// A profile file left by an earlier setup, named in another case: init does not make a second one.
 	other := e.mkdir(filepath.Join(e.root, "other"))
 	e.file("other/.aiplam/Work.yaml")
-	e.mustFail(ExitFailure, []string{"already exists, from an earlier setup"}, "init", other, "-a", "standard", "-p",
+	e.mustFail(ExitFailure, []string{"it has profiles ('Work')"}, "init", other, "-a", "standard", "-p",
 		"work")
 }
 
@@ -1857,6 +1868,8 @@ func TestFilesWhereFoldersMustBe(t *testing.T) {
 	if err := config.SaveProfile(e.home, prof); err != nil {
 		t.Fatal(err)
 	}
+	e.mustFail(ExitFailure, []string{"is not a folder"}, "profile", "enable", "default")
+	e.enableByHand(e.home, "default")
 	e.mustFail(ExitFailure, []string{"is not a folder", "1 item(s)"}, "status")
 	out, _ := e.mustRun(ExitOK, "profile", "show", "default")
 	if !contains(out, "format 'y-*': not a folder") {
@@ -2311,6 +2324,7 @@ func TestUnignoredLinksSpecialFolders(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.app.Cwd = other
+	e.mustRun(ExitOK, "profile", "enable", "default")
 	_, errOut := e.mustRun(ExitOK, "add", "x", e.playbook("pb2", "x-a"))
 	if !contains(errOut, "\n  /.agents/skills/x-*\n") || contains(errOut, "/./") {
 		t.Fatalf("unexpected lines:\n%s", errOut)
@@ -2732,9 +2746,13 @@ func TestDanglingConfigurationLinks(t *testing.T) {
 		if err := symlink(t, "nowhere", file); err != nil {
 			t.Fatal(err)
 		}
-		for _, command := range []string{"status", "list"} {
-			e.mustFail(ExitFailure, []string{filepath.Base(file), "it is a link that leads nowhere"}, command)
+		msgs := []string{filepath.Base(file), "it is a link that leads nowhere"}
+		e.mustFail(ExitFailure, msgs, "status")
+		code := ExitFailure
+		if file == config.ProfileFile(project, "default") {
+			code = ExitOK // what is linked is known: a warning
 		}
+		e.mustFail(code, msgs, "list")
 	}
 }
 
@@ -2796,6 +2814,8 @@ func TestFailedSavesAreUndone(t *testing.T) {
 		{"add to two", "b", undone + notRegistered, []string{"add", "n", "N", "-p", "a,b"}},
 		{"add, not enabled", "c", notRegistered, []string{"add", "n", "N", "-p", "c"}},
 		{"remove", "a", undone + registered, []string{"remove", "x", "-p", "a"}},
+		{"add, enabled profiles", "", undone + notRegistered, []string{"add", "n", "N", "-p", "a,b"}},
+		{"remove, enabled profiles", "", undone + registered, []string{"remove", "x", "-p", "a,b"}},
 		{"remove from two", "b", undone + registered, []string{"remove", "x", "-p", "a,b"}},
 		{"remove, not enabled", "c", registered, []string{"remove", "x", "-p", "c"}},
 		{"enable", "", notChanged, []string{"profile", "enable", "c"}},
@@ -2824,7 +2844,7 @@ func TestFailedSavesAreUndone(t *testing.T) {
 			if c.fails != "" {
 				file = config.ProfileFile(project, c.fails)
 			}
-			blocked := fmt.Sprintf("%s.%d.tmp", file, os.Getpid())
+			blocked := filepath.Join(config.Dir(project), fmt.Sprintf("%s.%d.tmp", filepath.Base(file), os.Getpid()))
 			e.mkdir(filepath.Join(blocked, "x"))
 			e.mustFail(ExitFailure, []string{c.msg}, c.args...)
 			if err := os.RemoveAll(blocked); err != nil {

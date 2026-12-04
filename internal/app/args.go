@@ -278,5 +278,5 @@ func profileNameList(args []string) ([]string, error) {
 
 func invalidProfileName(name string) error {
 	return usagef("invalid profile name '%s': use letters, digits, '_' and '-', starting with a letter or digit ('%s' is "+
-		"reserved)", name, config.ConfigName)
+		"reserved)", name, config.LegacyName)
 }

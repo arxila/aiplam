@@ -301,7 +301,7 @@ disabling profiles. Any number of profiles can be enabled at once, combining the
 
 ```text
  .aiplam/
- ├── aiplam-config.yaml   enabled: [default, acme]
+ ├── .local/              enabled-profiles.yaml: default and acme (git ignores this folder)
  ├── default.yaml         agent: claude   playbooks: team-common, arxila     enabled: always needed
  ├── acme.yaml            agent: claude   playbooks: acme                    enabled: working for client Acme now
  └── initech.yaml         agent: custom   playbooks: initech, initech-data   disabled: back to it next month
@@ -313,7 +313,10 @@ aiplam profile switch default,initech    # next month: unlink acme's playbooks, 
 
 - `init` creates the first profiles (`default`, unless others are named with `--profile`) and enables them;
   `profile add` creates more, not enabled.
-- No command changes a profile's target folders or agent: edit its file, or remove the profile and create it again.
+- No command changes a profile's target folders or agent: edit its file and enable the profile again (see
+  [Editing the configuration by hand](#editing-the-configuration-by-hand)), or remove it and create it again.
+- Which profiles are enabled belongs to each copy of the managed folder: git ignores it, even when the profiles are
+  committed.
 
 #### Several agents at once
 
@@ -369,7 +372,7 @@ This is a home folder after `aiplam init --user --agent claude` and `aiplam add 
 ```text
 ~/                                         the user managed folder
 ├── .aiplam/                               aiplam's configuration (agents never read it)
-│   ├── aiplam-config.yaml                 enabled: [default]
+│   ├── .local/enabled-profiles.yaml       the enabled profiles: default
 │   └── default.yaml                       agent: claude; targets: skills: .claude/skills, ...; playbooks: acme
 ├── .claude/                               Claude Code reads it
 │   ├── settings.json                      not aiplam's: left alone
@@ -450,7 +453,7 @@ difference:
 | `add` | a playbook is registered | its artifacts | none |
 | `update` | the playbook's checkout changed | its new artifacts | those of deleted artifacts |
 | `remove` | a playbook is unregistered | none | all of its links |
-| `profile enable` | profiles are enabled | their playbooks' artifacts | none |
+| `profile enable` | profiles are enabled, or enabled again after their files changed | their playbooks' artifacts | none, or those no longer wanted |
 | `profile disable` | profiles are disabled | none | their playbooks' links |
 | `profile switch` | exactly the given profiles are enabled | those not already linked | those no longer wanted |
 
@@ -564,8 +567,11 @@ aiplam does not check what other managed folders link, nor which of them an agen
 - Each line covers a playbook's links of one kind, present and future, through its format. But when that would also
   make git ignore something else in the target folder (the format is only `*`, or it matches something there that is
   not a playbook's link), the lines name each link instead.
-- After cloning a project with a shared configuration, `aiplam status` shows what is not linked yet, naming the
-  `aiplam update` command that links it.
+- Which profiles are enabled is not shared: git ignores `.aiplam/.local`. After cloning a project with a shared
+  configuration, no profile is enabled: `aiplam profile list` shows the profiles, and `aiplam profile enable` links the
+  playbooks of those wanted.
+- When a `git pull` changes an enabled profile, the links stay as they were and commands warn about it, until
+  `aiplam profile enable <profile>` brings them in line with the change.
 
 ### Monorepos
 
@@ -591,25 +597,34 @@ aiplam profile enable discovery    # and now the search skills too
   together (see [One owner per link](#one-owner-per-link)).
 - Skills of the top folder's own are not touched, and the lines aiplam gives for `.gitignore` name each link, so that
   git does not ignore them either.
+- Each developer enables the profiles wanted: committing `.aiplam` shares the profiles, not which ones are enabled.
 - This selects which skills agents load, not which code they can reach: agents can still read and change every module.
 
 ### Editing the configuration by hand
 
-The configuration files are plain YAML (see [Configuration files](#configuration-files)), and can be edited. Editing a
-file does not move any link, so afterwards:
+The profile files are plain YAML (see [Configuration files](#configuration-files)), and can be edited. Editing a file
+does not move any link: aiplam remembers each enabled profile as it was when it was enabled, or last changed by a
+command. So, after editing the file of an enabled profile (or after a `git pull` that changes it):
 
-- `aiplam status` reports what `update` would change, naming the `aiplam update` command to run;
-- it reports the links left behind: those in the target folders of any profile that are broken, or lead into a
-  registered playbook folder, but belong to no playbook of the enabled profiles (after disabling a profile by hand, or
-  changing a mapping). Remove them by hand: they get in the way of the playbook's own links, even if you made them
-  yourself;
-- it warns when a profile's target folders no longer match its agent template: set its agent to `custom` if the change
-  is intended;
-- it cannot see links left in a folder that is no longer a target folder of any profile: before changing a target
-  folder by hand, disable the profile (its links go), and enable it again afterwards.
+```bash
+aiplam profile enable default     # enable it again: only the links that differ are created or removed
+```
 
-A profile whose file is not valid cannot be enabled, but it can still be disabled and removed: its links, if any, are
-then left in place, for you to remove.
+- If the change cannot be applied (a collision, a missing playbook folder), everything stays as it was.
+- Until then, every command warns that the profile has changed (`aiplam status` fails), `add`, `update` and `remove`
+  refuse to act on it, and its links stay as they were. Changes in comments, in the order of things or in defaults
+  written out do not count.
+- The profile can be disabled (or left out by `profile switch`) all the same, even if its file is no longer valid, or
+  is gone: the links removed are those it had.
+- A profile renamed by hand (its file, and the name in it) is another profile: enable it and disable the old one at once
+  with `aiplam profile switch`, naming every profile that must be enabled afterwards.
+- `aiplam status` and `aiplam list` warn when a profile's target folders no longer match its agent template: set its
+  agent to `custom` if the change is intended.
+
+The file of the enabled profiles is not meant to be edited. If it is lost, no profile is enabled, and the links are left
+in place. `aiplam status` reports such links: those in the target folders of any profile that are broken, or lead into
+a registered playbook folder, but belong to no playbook of the enabled profiles. Remove them by hand: they get in the
+way of the playbook's own links, even if you made them yourself.
 
 ## Agents in detail
 
@@ -752,6 +767,7 @@ overview.
 that needs attention, exiting with 1 if there is anything:
 
 - problems in the configuration files, and missing playbook folders;
+- enabled profiles whose files have changed since they were enabled (`profile enable` brings their links up to date);
 - the links `update` would create or remove, or why it would refuse to;
 - links left behind (see [Editing the configuration by hand](#editing-the-configuration-by-hand));
 - target folders, or playbook subfolders, that are files instead of folders;
@@ -799,7 +815,7 @@ A **selector** designates a playbook in a profile, as:
 | `show <profile>` | shows its agent, target folders and playbooks (versions, subfolders, formats, artifacts) |
 | `add <profile>` | creates a profile, not enabled, with `--agent` or `--folder` as in `init` |
 | `remove <profile>` | deletes it, with its registrations, removing its links first if it is enabled |
-| `enable <profile>,...` | enables profiles besides those already enabled, linking their playbooks |
+| `enable <profile>,...` | enables profiles besides those already enabled, linking their playbooks; or again, after their files changed |
 | `disable <profile>,...` | disables profiles, unlinking their playbooks |
 | `switch <profile>,...` | enables exactly the given profiles: disables the others and enables these |
 
@@ -810,14 +826,6 @@ profile's file repeats its name exactly (`name: acme` in `acme.yaml`).
 
 A managed folder's configuration lives in its `.aiplam` folder, in YAML files that aiplam writes and `aiplam status`
 validates:
-
-- `aiplam-config.yaml`, the **aiplam configuration**: the enabled profiles. Written by `init` and `profile enable`,
-  `disable` and `switch`.
-
-  ```yaml
-  enabled:
-    - default
-  ```
 
 - `<profile>.yaml`, one per profile: its name, agent, target folders and playbooks. Written by `init`, `profile add`,
   `add` and `remove`.
@@ -839,6 +847,10 @@ validates:
           format: "*.md"
   ```
 
+- `.local/enabled-profiles.yaml`: the **enabled profiles**, each with all that its own file said when it was enabled (or
+  last changed by `add` or `remove`). Written by `init`, `profile enable`, `disable` and `switch`, and by `add` and
+  `remove` for enabled profiles. Never edit or share it: it says what is linked in this copy of the managed folder, and
+  the `.local` folder holds a `.gitignore` that keeps it out of git.
 - `.lock`, which keeps two commands from changing the managed folder at once, and a `.gitignore` that keeps `.lock`
   (and the temporary files of interrupted saves) out of git when the `.aiplam` folder is committed.
 
@@ -849,6 +861,16 @@ folder fails, and changes nothing, as aiplam only writes inside it. A broken lin
 A file linked from the configuration of another managed folder that is also in use (a project's, from inside it) is
 not supported: aiplam cannot tell it from a dotfiles repository, and both managed folders would then share their
 enabled profiles while each keeps its own links.
+
+aiplam 1.0 and 1.1 kept the names of the enabled profiles in `.aiplam/aiplam-config.yaml`. The first command that can
+change the managed folder moves them to the new file, as their profile files define them then, and removes the old one:
+
+- before that, do not edit the files of enabled profiles, as aiplam would take them for what is linked: after upgrading,
+  run a command such as `aiplam profile list` first, in each managed folder;
+- while the file of an enabled profile is not valid, nothing is moved and commands fail, until it is fixed. An enabled
+  profile whose file is missing is left out, with a warning.
+
+Earlier versions of aiplam cannot use the managed folder afterwards.
 
 Paths in the profile files:
 

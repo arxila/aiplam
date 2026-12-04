@@ -527,6 +527,23 @@ func Transition(from, to []Group, scope map[Key]bool) (Plan, error) {
 	removed := map[string]bool{}
 	transferred := map[string]bool{}
 	inTo := map[Key]bool{}
+	// redefined reports whether a playbook of to no longer links, for kind, what it did from in dir: its profile was
+	// enabled again with another definition.
+	redefined := func(e Entry, t Target) bool {
+		for _, g := range to {
+			for _, f := range g.Entries {
+				if f.Key() != e.Key() {
+					continue
+				}
+				for _, o := range g.Targets {
+					if o.Kind == t.Kind && fsutil.SamePath(o.Dir, t.Dir) {
+						return f.Format(t.Kind) != e.Format(t.Kind) || f.SourceDir(t.Kind) != e.SourceDir(t.Kind)
+					}
+				}
+			}
+		}
+		return true
+	}
 	profilesTo := map[string]bool{}
 	for _, g := range to {
 		profilesTo[g.Profile] = true
@@ -591,6 +608,8 @@ func Transition(from, to []Group, scope map[Key]bool) (Plan, error) {
 						reason = "profile disabled"
 					case !inTo[e.Key()]:
 						reason = "playbook removed"
+					case redefined(e, t):
+						reason = "profile changed"
 					default:
 						if _, err := os.Stat(current); err != nil {
 							reason = "broken link: its artifact no longer exists"

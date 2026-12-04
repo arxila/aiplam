@@ -52,16 +52,22 @@ Subcommands:
   show      show a profile: its agent, its target folders, and its playbooks, with their versions and, for each kind,
             their subfolder, their format and how many artifacts they provide
   add       create a profile, not enabled, with its target folders; names: letters, digits, '_' and '-'
-            ('` + config.ConfigName + `' is reserved)
+            ('` + config.LegacyName + `' is reserved)
   remove    delete a profile, with its playbook registrations; if it is enabled, its links are removed first
-  enable    enable profiles besides those already enabled: link their playbooks
+  enable    enable profiles besides those already enabled: link their playbooks; for those already enabled whose files
+            have changed since then (edited by hand, or by a 'git pull'), bring their links in line with the change
   disable   disable profiles: unlink their playbooks
   switch    enable exactly the given profiles: disable the others and enable these, all-or-nothing
 
 Enabling, disabling and switching are all-or-nothing: nothing changes if any link cannot be made (except links to
 files on Windows without developer mode or administrator rights, which are skipped with a warning). A profile's target
 folders and agent are not changed by any command: edit its file (and set its agent to '` + config.CustomAgent + `'
-when the targets no longer match its template, as 'aiplam status' warns), or remove it and create it again.
+when the targets no longer match its template, as 'aiplam status' warns), or remove it and create it again. If it is
+enabled, commands warn that it has changed until it is enabled again ('aiplam profile enable'); until then, its links
+stay as they were, and it can be disabled as usual.
+
+Which profiles are enabled is kept apart from the profiles, in .aiplam/.local, which git ignores: when a project
+shares its profiles, each copy of it enables its own.
 
 Folders are created when an artifact is first linked there, and removed when unlinking leaves them empty (such as
 .claude/agents, and then .claude itself, up to the managed folder), but never when they hold anything else, such as
@@ -109,10 +115,12 @@ func (a *App) cmdProfile(args []string) error {
 		if err != nil {
 			return err
 		}
-		if _, err := a.loadConfig(); err != nil {
+		conf, err := a.loadConfig()
+		if err != nil {
 			return err
 		}
-		return a.profileAdd(rest[0], agent, targets)
+		a.warnChanged(conf)
+		return a.profileAdd(conf, rest[0], agent, targets)
 	case "show":
 		if len(rest) != 1 {
 			return usagef("profile show needs one profile name")
@@ -151,6 +159,9 @@ func (a *App) cmdProfile(args []string) error {
 		}
 		for i, name := range names {
 			if sub != "disable" && !config.ProfileExists(a.Managed, name) {
+				if err := a.goneError(conf, name); err != nil {
+					return err
+				}
 				return fmt.Errorf("profile '%s' does not exist; create it with '%s'", name,
 					a.hint("profile add "+name+" --agent <agent>"))
 			}
@@ -198,13 +209,25 @@ func (a *App) profileList() error {
 		}
 		a.printf("%s\n", line)
 	}
-	for _, name := range conf.Enabled {
-		if !config.ProfileExists(a.Managed, name) {
-			a.warnf("the enabled profile '%s' does not exist: disable it with '%s'.", name, a.hint("profile disable "+name))
+	for _, linked := range conf.Enabled {
+		if _, c, _ := a.compare(linked); c == gone {
+			a.printf("%s %-20s %-18s %d playbook(s); its file is missing\n", a.paintOut(styleEnabled, "*"), linked.Name,
+				linked.Agent, len(linked.Playbooks))
 		}
 	}
+	a.warnChanged(conf)
 	if len(conf.Enabled) == 0 {
 		a.hintf("No profile is enabled: enable one with '%s'.", a.hint("profile enable <profile>"))
+	}
+	return nil
+}
+
+// goneError returns the error of naming an enabled profile whose file does not exist, or nil when it is not enabled.
+func (a *App) goneError(conf *config.Config, name string) error {
+	if linked := conf.Profile(a.Managed, name); linked != nil {
+		if _, c, text := a.compare(linked); c == gone {
+			return errors.New(text)
+		}
 	}
 	return nil
 }
@@ -212,11 +235,20 @@ func (a *App) profileList() error {
 // profileShow shows a profile's agent, target folders and playbooks.
 func (a *App) profileShow(conf *config.Config, name string) error {
 	if !config.ProfileExists(a.Managed, name) {
+		if err := a.goneError(conf, name); err != nil {
+			return err
+		}
 		return fmt.Errorf("profile '%s' does not exist ('%s' lists the profiles)", name, a.hint("profile list"))
 	}
+	a.warnChanged(conf)
 	s, err := a.loadProfileState(name, conf.IsEnabled(a.Managed, name))
 	if err != nil {
 		return err
+	}
+	changed := false
+	if linked := conf.Profile(a.Managed, name); linked != nil {
+		_, c, _ := a.compare(linked)
+		changed = c != unchanged
 	}
 	status := "not enabled"
 	if s.enabled {
@@ -233,7 +265,7 @@ func (a *App) profileShow(conf *config.Config, name string) error {
 	a.headerf("Playbooks:")
 	for _, e := range s.entries {
 		version := "unknown"
-		if err := a.checkPlaybookFolders(e, s.targets); err != nil {
+		if err := a.checkPlaybookFolders(e, s.targets, changed); err != nil {
 			a.warnf("%s", err)
 		}
 		if fsutil.IsDir(e.Dir) {
@@ -245,7 +277,7 @@ func (a *App) profileShow(conf *config.Config, name string) error {
 	return nil
 }
 
-func (a *App) profileAdd(name, agent string, targets config.Targets) error {
+func (a *App) profileAdd(conf *config.Config, name, agent string, targets config.Targets) error {
 	if config.ProfileExists(a.Managed, name) {
 		return fmt.Errorf("profile '%s' already exists (%s)", name, a.profileFile(name))
 	}
@@ -265,6 +297,12 @@ func (a *App) profileAdd(name, agent string, targets config.Targets) error {
 	if err := a.checkNewTargets(name, targets); err != nil {
 		return err
 	}
+	for _, linked := range conf.Enabled {
+		if strings.EqualFold(linked.Name, name) { // its file is gone
+			return fmt.Errorf("profile '%s' is still enabled, although its file does not exist: run '%s' first, which "+
+				"removes its links", linked.Name, a.hint("profile disable "+linked.Name))
+		}
+	}
 	prof := &config.Profile{Name: name, Agent: agent, Targets: targets}
 	if err := config.SaveProfile(a.Managed, prof); err != nil {
 		return err
@@ -278,6 +316,9 @@ func (a *App) profileAdd(name, agent string, targets config.Targets) error {
 
 func (a *App) profileRemove(conf *config.Config, name string) error {
 	if !config.ProfileExists(a.Managed, name) {
+		if err := a.goneError(conf, name); err != nil {
+			return err
+		}
 		return fmt.Errorf("profile '%s' does not exist ('%s' lists the profiles)", name, a.hint("profile list"))
 	}
 	count := 0
@@ -293,6 +334,8 @@ func (a *App) profileRemove(conf *config.Config, name string) error {
 			}
 			return fmt.Errorf("%w; the profile was not removed", err)
 		}
+	} else {
+		a.warnChanged(conf)
 	}
 	if err := os.Remove(config.ProfileFile(a.Managed, name)); err != nil {
 		return err
@@ -305,30 +348,23 @@ func (a *App) profileRemove(conf *config.Config, name string) error {
 	return nil
 }
 
-// enabledProfiles loads the enabled profiles. Those whose file is missing are left out, with a warning: their links (if
-// any) cannot be found. With lenient (when only disabling profiles), so are those that cannot be loaded or are not
-// valid: disabling must stay possible, to get out of such a state.
-func (a *App) enabledProfiles(conf *config.Config, lenient bool) ([]*profileState, error) {
+// enabledProfiles builds the states of the enabled profiles, as they are linked. Those for which lenient is true (being
+// disabled, or enabled again) and whose target folders cannot be used are left out, with a warning: disabling must stay
+// possible, to get out of such a state.
+func (a *App) enabledProfiles(conf *config.Config, lenient func(s *config.Profile) bool) ([]*profileState, error) {
 	var profiles []*profileState
-	for _, name := range conf.Enabled {
-		if !config.ProfileExists(a.Managed, name) {
-			a.warnf("the enabled profile '%s' does not exist: its links (if any) cannot be found; '%s' reports those "+
-				"that are broken.", name, a.hint("status"))
-			continue
-		}
-		s, err := a.loadProfileState(name, true)
+	for _, linked := range conf.Enabled {
+		s, err := a.linkedState(linked)
 		var overlap *overlapError
-		if err != nil && lenient && errors.As(err, &overlap) && s != nil {
+		if err != nil && lenient(linked) && errors.As(err, &overlap) && s != nil {
 			// Accepted by earlier versions: its links can still be removed (see overlapError).
 			a.warnf("%s; its links are removed all the same.", err)
 			err = nil
 		}
-		if err != nil && lenient {
-			if !errors.Is(err, errSilent) {
-				a.errorf("%s", err)
-			}
+		if err != nil && lenient(linked) {
+			a.errorf("%s", err)
 			a.warnf("profile '%s' cannot be loaded: its links (if any) are left in place; remove them by hand if needed.",
-				name)
+				linked.Name)
 			continue
 		}
 		if err != nil {
@@ -356,15 +392,15 @@ func (a *App) split(profiles []*profileState, names []string) (in, out []*profil
 }
 
 func (a *App) profileEnable(conf *config.Config, names []string) error {
-	current, err := a.enabledProfiles(conf, false)
-	if err != nil {
-		return err
-	}
+	a.warnChanged(conf, names...)
 	var added []*profileState
 	for _, name := range names {
-		if conf.IsEnabled(a.Managed, name) {
-			a.printf("Profile '%s' is already enabled.\n", name)
-			continue
+		linked := conf.Profile(a.Managed, name)
+		if linked != nil {
+			if _, c, _ := a.compare(linked); c == unchanged {
+				a.printf("Profile '%s' is already enabled.\n", name)
+				continue
+			}
 		}
 		s, err := a.loadProfileState(name, true)
 		if err != nil {
@@ -375,9 +411,42 @@ func (a *App) profileEnable(conf *config.Config, names []string) error {
 	if len(added) == 0 {
 		return nil
 	}
-	updated := *conf
-	updated.Enabled = append(append([]string{}, conf.Enabled...), namesOf(added)...)
-	return a.changeProfiles(&updated, nil, added, current)
+	again := a.namedIn(namesOf(added))
+	current, err := a.enabledProfiles(conf, again)
+	if err != nil {
+		return err
+	}
+	removed, stay := a.split(current, namesOf(added))
+	// Those enabled again keep their place.
+	var enabled []*config.Profile
+	placed := map[string]bool{}
+	for _, linked := range conf.Enabled {
+		for _, s := range added {
+			if config.SameProfile(a.Managed, s.name, linked.Name) {
+				linked = s.prof
+				placed[s.name] = true
+			}
+		}
+		enabled = append(enabled, linked)
+	}
+	for _, s := range added {
+		if !placed[s.name] {
+			enabled = append(enabled, s.prof)
+		}
+	}
+	return a.changeProfiles(enabled, removed, added, stay)
+}
+
+// namedIn returns a function that tells whether a profile is one of names.
+func (a *App) namedIn(names []string) func(s *config.Profile) bool {
+	return func(s *config.Profile) bool {
+		for _, name := range names {
+			if config.SameProfile(a.Managed, s.Name, name) {
+				return true
+			}
+		}
+		return false
+	}
 }
 
 func (a *App) profileDisable(conf *config.Config, names []string) error {
@@ -391,49 +460,51 @@ func (a *App) profileDisable(conf *config.Config, names []string) error {
 		return fmt.Errorf("not enabled: %s ('%s' shows the enabled profiles)", quotedList(notEnabled),
 			a.hint("profile list"))
 	}
-	current, err := a.enabledProfiles(conf, true)
+	a.warnChanged(conf, names...)
+	current, err := a.enabledProfiles(conf, func(*config.Profile) bool { return true })
 	if err != nil {
 		return err
 	}
 	removed, stay := a.split(current, names)
-	updated := *conf
-	updated.Enabled = nil
-	for _, e := range conf.Enabled {
-		keep := true
-		for _, n := range names {
-			keep = keep && !config.SameProfile(a.Managed, e, n) && !strings.EqualFold(e, n)
-		}
-		if keep {
-			updated.Enabled = append(updated.Enabled, e)
+	var enabled []*config.Profile
+	for _, linked := range conf.Enabled {
+		if !a.namedIn(names)(linked) {
+			enabled = append(enabled, linked)
 		}
 	}
-	return a.changeProfiles(&updated, removed, nil, stay)
+	return a.changeProfiles(enabled, removed, nil, stay)
 }
 
 func (a *App) profileSwitch(conf *config.Config, names []string) error {
-	current, err := a.enabledProfiles(conf, false)
-	if err != nil {
-		return err
-	}
-	stay, removed := a.split(current, names)
 	var added []*profileState
+	var enabled []*config.Profile
 	for _, name := range names {
-		if conf.IsEnabled(a.Managed, name) {
-			continue
+		linked := conf.Profile(a.Managed, name)
+		if linked != nil {
+			if _, c, _ := a.compare(linked); c == unchanged {
+				enabled = append(enabled, linked)
+				continue
+			}
 		}
 		s, err := a.loadProfileState(name, true)
 		if err != nil {
 			return err
 		}
 		added = append(added, s)
+		enabled = append(enabled, s.prof)
 	}
-	updated := *conf
-	updated.Enabled = names
+	current, err := a.enabledProfiles(conf, a.namedIn(namesOf(added)))
+	if err != nil {
+		return err
+	}
+	stay, removed := a.split(current, names)
+	again, stay := a.split(stay, namesOf(added))
+	removed = append(removed, again...)
 	if len(added) == 0 && len(removed) == 0 && len(conf.Enabled) == len(names) {
 		a.printf("The enabled profiles are unchanged.\n")
 		return nil
 	}
-	return a.changeProfiles(&updated, removed, added, stay)
+	return a.changeProfiles(enabled, removed, added, stay)
 }
 
 func namesOf(profiles []*profileState) []string {
@@ -445,15 +516,26 @@ func namesOf(profiles []*profileState) []string {
 }
 
 // changeProfiles unlinks the playbooks of the profiles in removed, links those of the profiles in added, keeps those of
-// the profiles in stay, and saves updated as the aiplam configuration. It is all-or-nothing.
-func (a *App) changeProfiles(updated *config.Config, removed, added, stay []*profileState) error {
+// the profiles in stay, and saves enabled as the enabled profiles. A profile in both removed (as it is linked) and added
+// (as its file defines it now) is enabled again: only the links that differ change. It is all-or-nothing.
+func (a *App) changeProfiles(enabled []*config.Profile, removed, added, stay []*profileState) error {
+	// Names that differ only in case are never enabled together (see profileAdd): the file would not be valid.
+	for i, s := range enabled {
+		for _, o := range enabled[:i] {
+			if strings.EqualFold(s.Name, o.Name) {
+				return fmt.Errorf("profiles '%s' and '%s' cannot be enabled together, as their names differ only in "+
+					"case: run '%s' first", o.Name, s.Name, a.hint("profile disable "+o.Name))
+			}
+		}
+	}
 	scope := map[playbook.Key]bool{}
 	for _, s := range added {
+		again, _ := a.split([]*profileState{s}, namesOf(removed))
 		if err := a.checkTargetFolders(s); err != nil {
 			return fmt.Errorf("%w; profile '%s' cannot be enabled, so nothing was changed", err, s.name)
 		}
 		for _, e := range s.entries {
-			if err := a.checkPlaybookFolders(e, s.targets); err != nil {
+			if err := a.checkPlaybookFolders(e, s.targets, len(again) > 0); err != nil {
 				return fmt.Errorf("%w; profile '%s' cannot be enabled, so nothing was changed", err, s.name)
 			}
 			scope[e.Key()] = true
@@ -476,30 +558,37 @@ func (a *App) changeProfiles(updated *config.Config, removed, added, stay []*pro
 		return errSilent
 	}
 
-	switch {
-	case len(removed) > 0 && len(added) > 0:
-		a.printf("Disabling %s; enabling %s\n", profileNames(removed), profileNames(added))
-	case len(added) > 0:
-		a.printf("Enabling %s\n", profileNames(added))
-	case len(removed) > 0:
-		a.printf("Disabling %s\n", profileNames(removed))
+	again, new := a.split(added, namesOf(removed))
+	_, old := a.split(removed, namesOf(added))
+	var what []string
+	if len(old) > 0 {
+		what = append(what, "disabling "+profileNames(old))
 	}
-	if err := config.CheckWritable(a.Managed, config.ConfigFile(a.Managed)); err != nil {
+	if len(again) > 0 {
+		what = append(what, "enabling again "+profileNames(again))
+	}
+	if len(new) > 0 {
+		what = append(what, "enabling "+profileNames(new))
+	}
+	if text := strings.Join(what, "; "); text != "" {
+		a.printf("%s\n", strings.ToUpper(text[:1])+text[1:])
+	}
+	if err := a.checkEnabledWritable(); err != nil {
 		return err
 	}
 	if err := playbook.Apply(plan, a.printAction); err != nil {
 		return fmt.Errorf("%w; the enabled profiles were not changed", err)
 	}
-	if err := config.SaveConfig(a.Managed, updated); err != nil {
+	if err := config.SaveConfig(a.Managed, &config.Config{Enabled: enabled}); err != nil {
 		return a.undo(plan, err, "the enabled profiles were not changed")
 	}
 	a.cleanup(plan)
 	a.warnSkipped(plan)
 	a.warnUnignoredCreated(plan, to)
-	if len(updated.Enabled) == 0 {
+	if len(enabled) == 0 {
 		a.printf("No profile is enabled now.\n")
 	} else {
-		a.printf("Enabled profiles: %s.\n", quotedList(updated.Enabled))
+		a.printf("Enabled profiles: %s.\n", quotedList((&config.Config{Enabled: enabled}).Names()))
 	}
 	return nil
 }
