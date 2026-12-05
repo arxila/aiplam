@@ -12,7 +12,12 @@ Thumbs.db
 *.iml
 .vscode/
 
-# Local agent state
+# Agent instructions, configuration, skill links and local reports: never committed
+# (block from danielfernandez-ai-playbook, templates/project-gitignore)
+AGENTS.md
+CLAUDE.md
 .agents/
+.aiplam/
 .claude/
 .junie/
+.cursor/
