@@ -140,12 +140,13 @@ func TestTestdataPlaybooks(t *testing.T) {
 		"remove", tomato, "-p", "default")
 
 	// A project's managed folder, used by the commands run anywhere inside it: it is independent of the home folder's.
+	// With the same agent, it could not link what the home folder links (see TestUserDuplicates); with another, it can.
 	project := filepath.Join(e.home, "projects", "demo")
 	e.mkdir(filepath.Join(project, "module"))
 	e.app.Cwd = project
-	e.mustRun(ExitOK, "init", ".", "--agent", "standard")
+	e.mustRun(ExitOK, "init", ".", "--agent", "claude")
 	e.mustRun(ExitOK, "add", "aiplam-garlic", tomato, "-f", "skills:.")
-	e.assertLink(filepath.Join(project, ".agents", "skills", "aiplam-garlic-audit"),
+	e.assertLink(filepath.Join(project, ".claude", "skills", "aiplam-garlic-audit"),
 		filepath.Join(tomato, "aiplam-garlic-audit"))
 	if folder := e.profile(project, "default").Playbooks[0].Folder; folder != "../../playbooks/aiplam-tomato-playbook" {
 		t.Fatalf("stored folder: %s", folder)

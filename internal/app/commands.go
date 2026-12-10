@@ -387,6 +387,13 @@ func (a *App) cmdAdd(args []string) error {
 			a.errorf("playbook '%s' was not added: %s.", name, a.conflictAdvice(plan))
 			return errSilent
 		}
+		if dups := a.duplicates(createdLinks(plan), replaceProfiles(st.enabled, updated...)); len(dups) > 0 {
+			for _, d := range dups {
+				a.errorf("%s", a.duplicateText(d))
+			}
+			a.errorf("playbook '%s' was not added: remove it from the user managed folder, or use it only there.", name)
+			return errSilent
+		}
 	}
 
 	a.printf("Adding playbook %s (%s) from %s to profile(s) %s\n", name, a.version(folder), a.pretty(folder),
@@ -546,6 +553,7 @@ func (a *App) cmdUpdate(args []string) error {
 		a.errorf("update cancelled, nothing was changed: %s.", a.conflictAdvice(plan))
 		return errSilent
 	}
+	a.warnDuplicates(plan, st.enabled)
 	if len(plan.Changes()) == 0 {
 		if len(plan.Skipped()) > 0 {
 			a.printf("  up to date, except the files that cannot be linked (see below)\n")

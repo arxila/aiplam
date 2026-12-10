@@ -560,6 +560,7 @@ func (a *App) changeProfiles(enabled []*config.Profile, removed, added, stay []*
 		a.errorf("nothing was changed: %s.", a.conflictAdvice(plan))
 		return errSilent
 	}
+	a.warnDuplicates(plan, to)
 
 	again, new := a.split(added, namesOf(removed))
 	_, old := a.split(removed, namesOf(added))

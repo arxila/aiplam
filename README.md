@@ -366,7 +366,9 @@ A **managed folder** is a folder with a `.aiplam` folder (the **aiplam configura
   agents read in every session, whatever the project (`~/.claude/skills`, ...);
 - a project's managed folder is usually its top folder, where agent sessions start: its target folders are those that
   agents read in that project only (`<project>/.claude/skills`, ...);
-- each managed folder is independent: it has its own profiles, playbooks and links.
+- each managed folder is independent: it has its own profiles, playbooks and links. But agents read the user-level
+  folders and the project's together, so a project cannot link what the user managed folder already links for the
+  same agent (see [One owner per link](#one-owner-per-link)).
 
 This is a home folder after `aiplam init --user --agent claude` and `aiplam add acme ~/Workspace/acme-ai-playbook`:
 
@@ -507,6 +509,20 @@ removes a link that something else still needs. A command refuses to run, and ch
 
 `add`, `update`, `profile enable` and `profile switch` check this for everything that would be linked afterwards, and
 report every collision at once.
+
+Agents read a project's folders and the user-level folders together, so in a project, aiplam also compares the links
+it would make with those of the enabled profiles of the user managed folder (when the home folder is managed):
+
+- a link whose name is already linked in the matching user-level folder would make agents read the artifact twice:
+  another clone of the same playbook, the same playbook at another version, or another playbook with an artifact of the
+  same name. The matching folder is the same folder under the home folder (`.claude/skills` and `~/.claude/skills`),
+  or, for agents that use other folders there, the user folder of their template (`.github/skills` and
+  `~/.copilot/skills`);
+- `add` refuses such a playbook, and changes nothing: use it only in the user managed folder, or only in the project;
+- `update`, `profile enable` and `profile switch` warn about it, but go ahead (the user managed folder can get the
+  playbook after the project, and the project's links must still be kept in step), and `status` reports it;
+- folders that agents do not read together are not compared (a skill in `.agents/skills` for Codex and in
+  `~/.claude/skills` for Claude Code), and two projects can use the same playbook: each has its own folders.
 
 ### Finding the managed folder
 

@@ -319,6 +319,15 @@ func (a *App) cmdStatus(args []string) error {
 		}
 	}
 
+	// Links that duplicate those of the user managed folder.
+	var links []string
+	for _, l := range ownedLinks(st.enabled, nil) {
+		links = append(links, l.path)
+	}
+	for _, d := range a.duplicates(links, st.enabled) {
+		problem("%s; remove the playbook from one of the two managed folders", a.duplicateText(d))
+	}
+
 	// Links to files that cannot be created are reported, but not counted: only developer mode or administrator
 	// rights (on Windows) can fix them.
 	if len(plan.Skipped()) > 0 {

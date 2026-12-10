@@ -27,6 +27,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -884,6 +885,118 @@ func TestProfileCommands(t *testing.T) {
 	out, _ = e.mustRun(ExitOK, "profile", "list")
 	if !contains(out, "No profile is enabled") {
 		t.Fatalf("unexpected list:\n%s", out)
+	}
+}
+
+func TestUserDuplicates(t *testing.T) {
+	e := newEnv(t)
+	project := e.mkdir(filepath.Join(e.home, "project"))
+	pb, clone := e.playbook("pb", "my-x"), e.playbook("clone/pb", "my-x", "my-y")
+	other := e.playbook("other", "my-x") // another playbook, with an artifact of the same name
+	e.app.Cwd = project
+	e.mustRun(ExitOK, "init", ".", "-a", "claude")
+
+	// The home folder not managed: nothing to check.
+	e.mustRun(ExitOK, "add", "my", clone)
+	e.mustRun(ExitOK, "remove", "my")
+
+	// The home folder managed, with no enabled profile, or with nothing of the same name: nothing to check.
+	e.mustRun(ExitOK, "init", "-u", "-a", "claude")
+	e.mustRun(ExitOK, "profile", "disable", "default", "-u")
+	e.mustRun(ExitOK, "add", "my", clone)
+	e.mustRun(ExitOK, "remove", "my")
+	e.mustRun(ExitOK, "profile", "enable", "default", "-u")
+	e.mustRun(ExitOK, "add", "my", clone)
+	e.mustRun(ExitOK, "remove", "my")
+
+	// The home folder links my-x: another clone of the playbook, or another playbook with an artifact of the same name,
+	// cannot link it in the project too.
+	e.mustRun(ExitOK, "add", "my", pb, "-u")
+	userLink := filepath.Join(e.home, ".claude", "skills", "my-x")
+	for _, folder := range []string{clone, other} {
+		e.mustFail(ExitFailure, []string{"'~/project/.claude/skills/my-x' would duplicate '~/.claude/skills/my-x', " +
+			"linked by playbook my (profile 'default') of the user managed folder: agents would read it twice",
+			"playbook 'my' was not added"}, "add", "my", folder)
+		e.assertMissing(filepath.Join(project, ".claude", "skills", "my-y"))
+		if n := len(e.profile(project, "default").Playbooks); n != 0 {
+			t.Fatalf("%d playbooks registered", n)
+		}
+	}
+	// A format that leaves it out is fine.
+	e.mustRun(ExitOK, "add", "my", clone, "-f", "skills:skills:my-y")
+	e.mustRun(ExitOK, "remove", "my")
+
+	// Folders that agents do not read together are not compared: Codex (.agents/skills) and Claude Code.
+	e.mustRun(ExitOK, "profile", "add", "codex", "-a", "codex")
+	e.mustRun(ExitOK, "profile", "switch", "codex")
+	e.mustRun(ExitOK, "add", "my", clone)
+	e.assertLink(filepath.Join(project, ".agents", "skills", "my-x"), filepath.Join(clone, "skills", "my-x"))
+	e.mustRun(ExitOK, "status")
+
+	// Counterparts of other agents: .github/skills in projects and ~/.copilot/skills for Copilot.
+	e.mustRun(ExitOK, "profile", "add", "copilot", "-a", "copilot", "-u")
+	e.mustRun(ExitOK, "add", "cp", e.playbook("cp", "cp-x"), "-u", "-p", "copilot")
+	e.mustRun(ExitOK, "profile", "enable", "copilot", "-u")
+	e.mustRun(ExitOK, "profile", "add", "copilot", "-a", "copilot")
+	e.mustRun(ExitOK, "profile", "switch", "copilot")
+	e.mustFail(ExitFailure, []string{"'~/project/.github/skills/cp-x' would duplicate '~/.copilot/skills/cp-x'"},
+		"add", "cp", e.playbook("cp2/cp", "cp-x"))
+
+	// The project first, then the home folder: update and profile enable or switch warn, and go ahead; status reports
+	// it.
+	e.mustRun(ExitOK, "profile", "switch", "codex")
+	e.mustRun(ExitOK, "add", "late", e.playbook("late1/late", "late-x"))
+	e.mustRun(ExitOK, "profile", "switch", "default", "-u")
+	e.mustRun(ExitOK, "profile", "add", "lateclaude", "-a", "codex", "-u")
+	e.mustRun(ExitOK, "add", "late", e.playbook("late2/late", "late-x", "late-y"), "-u", "-p", "lateclaude")
+	e.mustRun(ExitOK, "profile", "enable", "lateclaude", "-u")
+	e.mustFail(ExitFailure, []string{"'~/project/.agents/skills/late-x' would duplicate '~/.agents/skills/late-x'"},
+		"status")
+	e.skill(filepath.Join(e.root, "late1", "late", "skills"), "late-y")
+	e.mustFail(ExitOK, []string{"'~/project/.agents/skills/late-y' would duplicate '~/.agents/skills/late-y'",
+		"Updated late"}, "update", "late")
+	e.mustRun(ExitOK, "profile", "switch", "default")
+	e.mustFail(ExitOK, []string{"would duplicate '~/.agents/skills/late-x'"}, "profile", "switch", "codex")
+	e.mustRun(ExitOK, "profile", "disable", "codex")
+	e.mustFail(ExitOK, []string{"would duplicate '~/.agents/skills/late-x'"}, "profile", "enable", "codex")
+	e.assertLink(userLink, filepath.Join(pb, "skills", "my-x"))
+
+	// The user managed folder itself is not checked against itself; an unreadable configuration only warns.
+	e.mustRun(ExitOK, "status", "-u")
+	e.mustRun(ExitOK, "profile", "switch", "default")
+	if err := os.WriteFile(config.EnabledFile(e.home), []byte("not: [valid"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e.mustFail(ExitOK, []string{"the configuration of the user managed folder cannot be read"}, "add", "my", clone)
+}
+
+func TestCounterparts(t *testing.T) {
+	e := newEnv(t)
+	e.app.AppData = filepath.Join(e.root, "appdata")
+	for _, c := range []struct {
+		goos, folder string
+		want         []string
+	}{
+		{"linux", ".claude/skills", []string{".claude/skills"}},
+		{"linux", ".agents/skills", []string{".agents/skills"}},
+		{"linux", ".github/skills", []string{".github/skills", ".copilot/skills"}},
+		{"linux", "./.opencode/agents", []string{".opencode/agents", ".config/opencode/agents"}},
+		{"linux", ".devin/skills", []string{".devin/skills", ".config/devin/skills"}},
+		{"windows", ".devin/skills", []string{".devin/skills", "%APPDATA%/devin/skills"}},
+		{"linux", "custom/skills", []string{"custom/skills"}},
+	} {
+		e.app.GOOS = c.goos
+		var want []string
+		for _, f := range c.want {
+			if rest, ok := strings.CutPrefix(f, "%APPDATA%/"); ok {
+				want = append(want, filepath.Join(e.app.AppData, filepath.FromSlash(rest)))
+			} else {
+				want = append(want, filepath.Join(e.home, filepath.FromSlash(f)))
+			}
+		}
+		if got := e.app.counterparts(c.folder); !slices.Equal(got, want) {
+			t.Errorf("%s %s: %v, want %v", c.goos, c.folder, got, want)
+		}
 	}
 }
 
