@@ -162,7 +162,7 @@ func TestExecutableEnvironment(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(pb, "skills", "x-a"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	code, out, errOut = runAiplam(t, home, project, []string{"APPDATA=" + appData}, "add", "x", pb, "-u")
+	code, out, errOut = runAiplam(t, home, project, []string{"APPDATA=" + appData}, "add", "x", pb, "-u", "--yes")
 	if _, err := os.Stat(filepath.Join(appData, "tool", "skills", "x-a")); code != 0 || err != nil {
 		t.Errorf("not linked under %%APPDATA%%: exit %d, %v\n%s%s", code, err, out, errOut)
 	}

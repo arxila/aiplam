@@ -660,7 +660,7 @@ func TestConfirmation(t *testing.T) {
 	}
 	e.app.Stdin = strings.NewReader(" Y \n")
 	out, _ := e.mustRun(ExitOK, "add", "x", pb)
-	if strings.Count(out, "+ ~/.agents/skills/") != 2 { // the changes are printed once
+	if strings.Count(slashed(out), "+ ~/.agents/skills/") != 2 { // the changes are printed once
 		t.Fatalf("unexpected output:\n%s", out)
 	}
 	e.assertLink(link, filepath.Join(pb, "skills", "x-a"))
