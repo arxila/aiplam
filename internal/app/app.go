@@ -396,8 +396,8 @@ type globalOptions struct {
 	yes      bool     // --yes/-y
 }
 
-// extractGlobal removes the --profile/-p, --user/-u and --yes/-y options (allowed anywhere before "--") from args and returns
-// them.
+// extractGlobal removes the --profile/-p, --user/-u and --yes/-y options (allowed anywhere before "--") from args and
+// returns them.
 func extractGlobal(args []string) ([]string, globalOptions, error) {
 	var opts globalOptions
 	var rest, profiles []string
@@ -1347,6 +1347,17 @@ func (a *App) confirm(plan playbook.Plan) error {
 	case <-a.interrupt: // nil (waits for ever) when the command does not hold the lock
 		a.askedOff = true
 		fmt.Fprintln(a.Stderr)
+	}
+	// A console read can end, empty, on the same interruption (on Windows) before it is seen above.
+	if a.interrupt != nil {
+		select {
+		case <-a.interrupt:
+			if !a.askedOff {
+				a.askedOff = true
+				answer = ""
+			}
+		default:
+		}
 	}
 	switch strings.ToLower(strings.TrimSpace(answer)) {
 	case "y", "yes":

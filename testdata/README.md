@@ -89,8 +89,9 @@ aiplam profile disable greens                             # ~/.claude is removed
 # a project's managed folder, used by the commands run anywhere inside ~/projects/demo
 mkdir -p ~/projects/demo/module && cd ~/projects/demo
 git init -q                                               # init then suggests what to add to .gitignore
-aiplam init . --agent standard                            # .aiplam in ~/projects/demo
-aiplam add aiplam-garlic ~/playbooks/aiplam-tomato-playbook --folder skills:.   # ~/projects/demo/.agents/skills
+aiplam init . --agent claude                              # .aiplam in ~/projects/demo (standard would refuse
+                                                          # aiplam-garlic: ~/.agents/skills already links it)
+aiplam add aiplam-garlic ~/playbooks/aiplam-tomato-playbook --folder skills:.   # ~/projects/demo/.claude/skills
 cat .aiplam/default.yaml                                  # folder: ../../playbooks/aiplam-tomato-playbook
 cd module
 aiplam status                                             # the project's managed folder, and its git repository
