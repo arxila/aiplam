@@ -20,11 +20,14 @@
 
 name: CI
 
+# Pushes to the version lines' branches (vX.Y/main), release tags and pull requests; on any other branch, on demand:
+# 'gh workflow run ci.yml --ref <branch>', or Run workflow in the Actions tab.
 on:
   push:
-    branches: [main]
+    branches: ['*/main']
     tags: ['v*']
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

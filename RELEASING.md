@@ -27,10 +27,15 @@ The repository is set up so that releases cannot be changed once published:
 - a tag ruleset lets only repository admins create, move or delete `v*` tags;
 - release immutability is on: once published, a release's files and tag cannot be changed.
 
+Each version line has its own branch, where it is developed and released: `vX.Y/main` (`v1.3/main` for 1.3.0, 1.3.1...).
+There is no `main` branch. The default branch on GitHub is the latest released line's, so that the repository's page
+shows the README of the version users install. CI runs on every push to a `vX.Y/main` branch, and on demand on any
+other: `gh workflow run ci.yml --ref <branch>`.
+
 ## 2. Set the version
 
-On an up-to-date `main`, set `sourceVersion` in `internal/app/app.go` to `"X.Y.Z"` (it was `"X.Y.Z-dev"` or similar),
-then:
+On the up-to-date branch of the version line (`vX.Y/main`), set `sourceVersion` in `internal/app/app.go` to
+`"X.Y.Z"` (it was `"X.Y.Z-dev"` or similar), then:
 
 ```bash
 git commit -am "Prepare release aiplam $V" && git push
@@ -100,14 +105,24 @@ gpg must report a good signature from `releases@arxila.io`, every checksum must 
 print `aiplam X.Y.Z`. If `go install` fails with a `404` from `sum.golang.org`, Go's checksum database could not
 reach GitHub yet: try again later (failures are remembered for a while). Once it works, the tag must never change.
 
+For the first release of a version line (`X.Y.0`), make its branch the default branch on GitHub:
+
+```bash
+gh repo edit arxila/aiplam --default-branch v${V%.*}/main
+```
+
 ## 7. Prepare for the next development iteration
 
-Set `sourceVersion` to the next patch version with `-dev` (for `1.2.3`, `"1.2.4-dev"`: it sorts before any later
-release), then:
+On the version line's branch, set `sourceVersion` to the next patch version with `-dev` (for `1.2.3`, `"1.2.4-dev"`:
+it sorts before any later release), then:
 
 ```bash
 git commit -am "Prepare for next development iteration" && git push
 ```
+
+A new version line starts as a branch of the latest one, `vX.Y/main` with the new `X.Y`, where `sourceVersion` is
+set to `"X.Y.0-dev"` and committed the same way; push it with `git push -u origin vX.Y/main`. Fixes for an older line
+are made on its own branch, and released from it as above.
 
 ## 8. Homebrew
 
