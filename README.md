@@ -145,7 +145,7 @@ In a project that is a git repository, the links aiplam makes must not be commit
 git does not ignore, with the lines to add to `.gitignore` (see [Sharing a project's
 configuration](#sharing-a-projects-configuration)).
 
-`aiplam add` shows what it finds and links:
+`aiplam add` shows what it finds and the links it would make, and asks before making them:
 
 ```text
 Managed folder: ~ (user managed folder)
@@ -159,6 +159,7 @@ Adding playbook acme (v1.2.0) from ~/Workspace/acme-ai-playbook to profile(s) 'd
   + ~/.claude/skills/acme-review -> ~/Workspace/acme-ai-playbook/skills/acme-review
   + ~/.claude/agents/acme-reviewer.md -> ~/Workspace/acme-ai-playbook/subagents/acme-reviewer.md
   + ~/.claude/rules/acme-style.md -> ~/Workspace/acme-ai-playbook/rules/acme-style.md
+Proceed? [y/N] y
 Added acme (profile 'default').
 ```
 
@@ -464,8 +465,14 @@ Managed folder: ~ (user managed folder)
 Updating playbook acme of profile 'default' (v1.3.0) from ~/Workspace/acme-ai-playbook
   - ~/.claude/skills/acme-review (broken link: its artifact no longer exists)
   + ~/.claude/skills/acme-audit -> ~/Workspace/acme-ai-playbook/skills/acme-audit
+Proceed? [y/N] y
 Updated acme (profile 'default').
 ```
+
+- Every command in the table shows the links it would create and remove, and asks before changing them: only `y` or
+  `yes` goes ahead. `-y`, `--yes` makes the changes without asking. Without a terminal to ask in (scripts, git hooks,
+  CI), a command that would change links refuses, and changes nothing, unless it is given `--yes`. A command with
+  nothing to change never asks. On Windows, Git Bash (mintty) is not seen as a terminal: use `--yes` there.
 
 - Links that stay the same are left alone: `profile switch` from one profile to another that registers the same
   playbook does not touch its links.
@@ -609,7 +616,7 @@ aiplam profile enable discovery    # and now the search skills too
 
   ```bash
   #!/bin/sh
-  aiplam update --all
+  aiplam update --all --yes
   ```
 
 ### Editing the configuration by hand
@@ -760,6 +767,8 @@ overview.
 - `-u`, `--user`: use the user managed folder, wherever the command is run.
 - `-p`, `--profile P,...`: for `add`, `update` and `remove`, the profiles to act on, enabled or not. It can be left out
   when exactly one profile is enabled (and always with `update --all`). For `init`, the names of the first profiles.
+- `-y`, `--yes`: for `add`, `update`, `remove` and `profile`, make the changes to links without asking (see [Keeping
+  links in step](#keeping-links-in-step)); needed when the input is not a terminal.
 - `-h`, `--help`: the command's help.
 - Options that take lists accept repeated options or comma-separated values; quote values holding commas or colons
   (`--folder 'skills:"my, folder"'`). `--` ends the options.
@@ -906,7 +915,7 @@ Windows, a console). Output written to a file or a pipe never has colors, and se
 | Code | Meaning |
 |---|---|
 | `0` | success |
-| `1` | failure, cancelled operation or (for `status`) something needs attention |
+| `1` | failure, cancelled operation (also a question answered with no, or that cannot be asked) or (for `status`) something needs attention |
 | `2` | invalid command line |
 
 ## License

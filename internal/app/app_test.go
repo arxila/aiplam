@@ -42,6 +42,9 @@ type env struct {
 	root string
 	home string
 	app  *App
+	// noYes stops run from giving --yes to the commands that ask before changing links (see App.confirm), which the
+	// tests run without a terminal.
+	noYes bool
 }
 
 func newEnv(t *testing.T) *env {
@@ -62,6 +65,13 @@ func (e *env) run(args ...string) (int, string, string) {
 	e.app.Stdout, e.app.Stderr = &out, &errOut
 	e.app.gitWarned = false
 	e.app.fileLinks = nil
+	if !e.noYes && len(args) > 0 {
+		for _, c := range commands {
+			if c.name == args[0] && c.confirms {
+				args = append([]string{"--yes"}, args...)
+			}
+		}
+	}
 	code := e.app.Run(args)
 	return code, out.String(), errOut.String()
 }
@@ -619,6 +629,70 @@ func TestUpdateAll(t *testing.T) {
 	}
 	e.mustFail(ExitFailure, []string{"profile 'default' has changed"}, "update", "--all")
 	e.assertMissing(filepath.Join(e.homeSkills(), "a-3"))
+}
+
+func TestConfirmation(t *testing.T) {
+	e := newEnv(t)
+	e.mustRun(ExitOK, "init", "-u", "-a", "standard")
+	e.noYes = true
+	pb := e.playbook("pb", "x-a", "x-b")
+	link := filepath.Join(e.homeSkills(), "x-a")
+
+	// Without a terminal: refused, unless --yes (or -y, anywhere before '--').
+	e.app.Interactive = false
+	e.mustFail(ExitFailure, []string{"+ ~/.agents/skills/x-a", "nothing was changed: the changes above need " +
+		"confirming, and the input is not a terminal; run the command again with --yes (-y)"}, "add", "x", pb)
+	e.assertMissing(link)
+	if n := len(e.profile(e.home, "default").Playbooks); n != 0 {
+		t.Fatalf("%d playbooks registered", n)
+	}
+
+	// With a terminal: only y or yes, in any case, goes ahead.
+	e.app.Interactive = true
+	for _, answer := range []string{"n\n", "\n", "", "maybe\n", "yess\n"} {
+		e.app.Stdin = strings.NewReader(answer)
+		_, errOut := e.mustRun(ExitFailure, "add", "x", pb)
+		if !contains(errOut, "Proceed? [y/N] ") || !contains(errOut, "cancelled: nothing was changed.") {
+			t.Fatalf("answer %q:\n%s", answer, errOut)
+		}
+		e.assertMissing(link)
+	}
+	e.app.Stdin = strings.NewReader(" Y \n")
+	out, _ := e.mustRun(ExitOK, "add", "x", pb)
+	if strings.Count(out, "+ ~/.agents/skills/") != 2 { // the changes are printed once
+		t.Fatalf("unexpected output:\n%s", out)
+	}
+	e.assertLink(link, filepath.Join(pb, "skills", "x-a"))
+
+	// Nothing to change: no question, even without a terminal.
+	e.app.Interactive = false
+	out, errOut := e.mustRun(ExitOK, "update", "x")
+	if !contains(out, "up to date") || contains(errOut, "Proceed?") {
+		t.Fatalf("unexpected output:\n%s%s", out, errOut)
+	}
+	e.mustRun(ExitOK, "profile", "add", "other", "-a", "claude") // changes no links
+
+	// Every command that changes links asks: update, remove, profile enable, disable, switch and remove.
+	e.skill(filepath.Join(pb, "skills"), "x-c")
+	e.mustFail(ExitFailure, []string{"nothing was changed"}, "update", "x")
+	e.mustRun(ExitOK, "update", "x", "-y")
+	e.assertLink(filepath.Join(e.homeSkills(), "x-c"), filepath.Join(pb, "skills", "x-c"))
+	e.mustRun(ExitOK, "add", "x", pb, "-p", "other", "--yes")
+	for _, args := range [][]string{{"remove", "x"}, {"profile", "disable", "default"}, {"profile", "enable", "other"},
+		{"profile", "switch", "other"}, {"profile", "remove", "default"}} {
+		e.mustFail(ExitFailure, []string{"nothing was changed"}, args...)
+	}
+	e.assertLink(link, filepath.Join(pb, "skills", "x-a"))
+	e.mustFail(ExitFailure, []string{"the profile was not removed"}, "profile", "remove", "default")
+	if e.enabled(e.home) != "default" {
+		t.Fatal("the enabled profiles changed")
+	}
+	e.mustRun(ExitOK, "-y", "profile", "switch", "other")
+	e.assertLink(filepath.Join(e.home, ".claude", "skills", "x-a"), filepath.Join(pb, "skills", "x-a"))
+
+	// --yes only goes with the commands that ask.
+	e.mustFail(ExitUsage, []string{"'aiplam status' does not take --yes"}, "status", "--yes")
+	e.mustFail(ExitUsage, []string{"'aiplam init' does not take --yes"}, "init", "-y", "-u", "-a", "claude")
 }
 
 func TestStatus(t *testing.T) {

@@ -16,7 +16,7 @@
 //
 // =========================================================================
 
-// Package term tells whether the standard streams are terminals that can show colors.
+// Package term tells whether the standard streams are terminals, and whether they can show colors.
 package term
 
 import "os"
@@ -29,6 +29,12 @@ func Colors(f *os.File) bool {
 		return false
 	}
 	return colors(f)
+}
+
+// IsTerminal reports whether f is a terminal (on Windows, a console), so that a user can answer a question there. A
+// pipe or a file is not, and neither is a terminal emulator that is not a console on Windows, such as mintty (Git Bash).
+func IsTerminal(f *os.File) bool {
+	return isTerminal(f)
 }
 
 // Restore gives back to the consoles whose mode Colors changed (on Windows) the mode they had, so that aiplam leaves

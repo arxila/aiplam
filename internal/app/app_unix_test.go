@@ -117,7 +117,7 @@ func TestInterruptedCommandsComplete(t *testing.T) {
 			time.Sleep(100 * time.Millisecond) // for aiplam to notice it
 		}}
 		e.app.Stdout, e.app.Stderr = out, &errOut
-		code := e.app.Run([]string{"add", "x", pb, "-u"})
+		code := e.app.Run([]string{"add", "x", pb, "-u", "--yes"})
 		signal.Stop(got)
 		const msg = "interrupted: the command was completed"
 		if code != ExitOK || out.do != nil || !strings.Contains(errOut.String(), msg) {
@@ -171,5 +171,50 @@ func TestSecondInterruptionStops(t *testing.T) {
 		_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
 		time.Sleep(10 * time.Second)
 	}}
-	e.app.Run([]string{"add", "x", e.playbook("p", "x-a"), "-u"})
+	e.app.Run([]string{"add", "x", e.playbook("p", "x-a"), "-u", "--yes"})
+}
+
+// prompter is an output that calls do when the confirmation question is written.
+type prompter struct {
+	bytes.Buffer
+	do func()
+}
+
+func (w *prompter) Write(p []byte) (int, error) {
+	n, err := w.Buffer.Write(p)
+	if do := w.do; do != nil && strings.Contains(w.String(), "Proceed?") {
+		w.do = nil
+		go do()
+	}
+	return n, err
+}
+
+// TestInterruptedQuestion checks that an interruption while the confirmation question waits for an answer cancels the
+// command, which changes nothing.
+func TestInterruptedQuestion(t *testing.T) {
+	e := newEnv(t)
+	e.mustRun(ExitOK, "init", "-u", "-a", "standard")
+	pb := e.playbook("p", "x-a")
+	r, w, err := os.Pipe() // an input that never answers
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	got := make(chan os.Signal, 1)
+	signal.Notify(got, syscall.SIGINT)
+	defer signal.Stop(got)
+	errOut := &prompter{do: func() {
+		if err := syscall.Kill(os.Getpid(), syscall.SIGINT); err != nil {
+			t.Error(err)
+		}
+	}}
+	var out bytes.Buffer
+	e.app.Stdout, e.app.Stderr, e.app.Stdin, e.app.Interactive = &out, errOut, r, true
+	code := e.app.Run([]string{"add", "x", pb, "-u"})
+	if code != ExitFailure || !strings.Contains(errOut.String(), "cancelled: nothing was changed.") ||
+		strings.Contains(errOut.String(), "the command was completed") {
+		t.Fatalf("exit %d\n%s%s", code, &out, errOut)
+	}
+	e.assertMissing(filepath.Join(e.homeSkills(), "x-a"))
 }

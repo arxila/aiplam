@@ -281,6 +281,7 @@ Options:
                                              commas; quote values holding commas or colons
   -p, --profile PROFILE,...                  the profiles to register it in (default: the enabled profile, when only
                                              one is)
+  -y, --yes                                  make the links without asking (needed without a terminal)
 
 Examples:
   aiplam add arxila .                                          # the current folder: skills/, subagents/... in it
@@ -398,7 +399,10 @@ func (a *App) cmdAdd(args []string) error {
 	if err := a.checkWritable(updated); err != nil {
 		return err
 	}
-	if err := playbook.Apply(plan, a.printAction); err != nil {
+	if err := a.confirm(plan); err != nil {
+		return err
+	}
+	if err := playbook.Apply(plan, quiet); err != nil {
 		return fmt.Errorf("%w; the playbook was not registered: fix the problem and add it again", err)
 	}
 	if state, err := a.saveProfiles(st.conf, selected, updated, "the playbook was not registered"); err != nil {
@@ -478,6 +482,7 @@ Options:
   -A, --all                   update every playbook of the profiles
   -p, --profile PROFILE,...   the profiles to update the playbook in (default: the enabled profile, when only one is;
                               with --all, every enabled profile)
+  -y, --yes                   change the links without asking (needed without a terminal, as in git hooks)
 
 Examples:
   cd ~/Workspace/arxila-ai-playbook
@@ -485,6 +490,7 @@ Examples:
   aiplam update                # the playbook registered for the current folder
   aiplam update arxila
   aiplam update --all          # after a 'git pull' in a monorepo, for example
+  aiplam update --all --yes    # the same in a git hook, where nobody can answer
 `
 
 func (a *App) cmdUpdate(args []string) error {
@@ -549,7 +555,10 @@ func (a *App) cmdUpdate(args []string) error {
 		a.warnSkipped(plan)
 		return nil
 	}
-	if err := playbook.Apply(plan, a.printAction); err != nil {
+	if err := a.confirm(plan); err != nil {
+		return err
+	}
+	if err := playbook.Apply(plan, quiet); err != nil {
 		return err
 	}
 	a.cleanup(plan)
@@ -643,6 +652,7 @@ leaves empty (up to the managed folder):
 
 Options:
   -p, --profile PROFILE,...   the profiles to remove it from (default: the enabled profile, when only one is)
+  -y, --yes                   remove the links without asking (needed without a terminal)
 
 Examples:
   aiplam remove arxila
@@ -695,7 +705,10 @@ func (a *App) cmdRemove(args []string) error {
 	if err := a.checkWritable(updated); err != nil {
 		return err
 	}
-	if err := playbook.Apply(plan, a.printAction); err != nil {
+	if err := a.confirm(plan); err != nil {
+		return err
+	}
+	if err := playbook.Apply(plan, quiet); err != nil {
 		return fmt.Errorf("%w; the playbook is still registered: fix the problem and remove it again", err)
 	}
 	if state, err := a.saveProfiles(st.conf, before, updated, "the playbook is still registered"); err != nil {

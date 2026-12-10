@@ -20,6 +20,7 @@
 package app
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
@@ -111,16 +112,25 @@ type App struct {
 	// FileLinks reports whether links to files can be created (see fsutil.FileLinksAllowed, the default when nil).
 	// When they cannot, the artifacts that are files are not linked, with a warning.
 	FileLinks func() bool
+	// Stdin is where the answers to questions are read from.
+	Stdin io.Reader
+	// Interactive says whether Stdin is a terminal, where a user can answer questions: New sets it.
+	Interactive bool
 	// ColorOut and ColorErr say whether colors are written to Stdout and Stderr: New sets them when each one is a
 	// terminal that shows them (see term.Colors), unless the NO_COLOR environment variable is set and not empty.
 	ColorOut, ColorErr bool
 
 	fileLinks    *bool // the cached answer of FileLinks
 	user         bool  // whether --user was given
+	yes          bool  // whether --yes was given
 	elsewhere    bool  // whether the managed folder is not the one commands run from the current folder would use
 	managedShown bool  // whether the "Managed folder: ..." line has been printed
 	gitWarned    bool
 	locked       bool // whether the command holds the lock of the managed folder
+	// interrupt is closed when an interruption is received while the command holds the lock (see lock), so that
+	// confirm can stop waiting for an answer; askedOff says that confirm has handled it.
+	interrupt chan struct{}
+	askedOff  bool
 }
 
 // New returns an App for the current user, working directory and standard streams.
@@ -141,7 +151,7 @@ func New() (*App, error) {
 		appData = fsutil.Canonical(appData)
 	}
 	a := &App{Home: fsutil.Canonical(home), Cwd: cwd, Stdout: os.Stdout, Stderr: os.Stderr, Git: gitinfo.NewReader(),
-		AppData: appData, GOOS: runtime.GOOS}
+		AppData: appData, GOOS: runtime.GOOS, Stdin: os.Stdin, Interactive: term.IsTerminal(os.Stdin)}
 	if os.Getenv("NO_COLOR") == "" { // https://no-color.org
 		a.ColorOut, a.ColorErr = term.Colors(os.Stdout), term.Colors(os.Stderr)
 	}
@@ -171,6 +181,8 @@ type command struct {
 	resolves bool
 	// readOnly says whether the command changes nothing, so it does not take the lock.
 	readOnly bool
+	// confirms says whether the command asks before changing links, so it takes --yes.
+	confirms bool
 }
 
 var commands []command
@@ -184,13 +196,13 @@ func init() {
 		{name: "list", summary: "list the artifacts linked in the target folders of the enabled profiles",
 			usage: listUsage, run: (*App).cmdList, resolves: true, readOnly: true},
 		{name: "add", summary: "register a playbook and link its artifacts", usage: addUsage, run: (*App).cmdAdd,
-			profiles: true},
+			profiles: true, confirms: true},
 		{name: "update", summary: "link new artifacts of a playbook and unlink deleted ones", usage: updateUsage,
-			run: (*App).cmdUpdate, profiles: true},
+			run: (*App).cmdUpdate, profiles: true, confirms: true},
 		{name: "remove", summary: "unlink a playbook's artifacts and unregister it", usage: removeUsage,
-			run: (*App).cmdRemove, profiles: true},
+			run: (*App).cmdRemove, profiles: true, confirms: true},
 		{name: "profile", summary: "manage profiles: list, show, add, remove, enable, disable, switch", usage: profileUsage,
-			run: (*App).cmdProfile},
+			run: (*App).cmdProfile, confirms: true},
 	}
 }
 
@@ -229,6 +241,8 @@ How it works:
 Options:
   -u, --user                 use the user managed folder (the home folder, e.g. /home/username)
   -p, --profile PROFILE,...  for add, update and remove: the profiles to act on; for init: the profiles to create
+  -y, --yes                  for add, update, remove and profile: make the changes to links without asking (needed
+                             when the input is not a terminal, as in scripts and git hooks)
 
 Getting started:
   aiplam init --user --agent claude                   # ~ as managed folder, with a profile for Claude Code
@@ -301,11 +315,12 @@ func (a *App) Run(args []string) int {
 	if err != nil {
 		return a.exitCode(err, "Run 'aiplam --help' for help.\n")
 	}
-	a.Profiles, a.user = opts.profiles, opts.user
+	a.Profiles, a.user, a.yes = opts.profiles, opts.user, opts.yes
 	a.Managed, a.managedShown, a.elsewhere, a.locked = "", false, false, false
+	a.interrupt, a.askedOff = nil, false
 	if len(args) == 0 { // only global options
-		return a.exitCode(usagef("no command given: --user and --profile go with a command, as in 'aiplam status "+
-			"--user'"), "Run 'aiplam --help' for the commands.\n")
+		return a.exitCode(usagef("no command given: --user, --profile and --yes go with a command, as in 'aiplam "+
+			"status --user'"), "Run 'aiplam --help' for the commands.\n")
 	}
 	switch args[0] {
 	case "-h", "--help", "help":
@@ -342,6 +357,9 @@ func (a *App) Run(args []string) int {
 		if len(a.Profiles) > 0 && !c.profiles {
 			return a.exitCode(usagef("'aiplam %s' does not take --profile", c.name), c.usage)
 		}
+		if a.yes && !c.confirms {
+			return a.exitCode(usagef("'aiplam %s' does not take --yes", c.name), c.usage)
+		}
 		if !c.resolves {
 			if err := a.resolveManaged(a.Cwd); err != nil {
 				return a.exitCode(err, c.usage)
@@ -375,9 +393,10 @@ func (a *App) Run(args []string) int {
 type globalOptions struct {
 	profiles []string // --profile/-p (repeatable, each a comma-separated list)
 	user     bool     // --user/-u
+	yes      bool     // --yes/-y
 }
 
-// extractGlobal removes the --profile/-p and --user/-u options (allowed anywhere before "--") from args and returns
+// extractGlobal removes the --profile/-p, --user/-u and --yes/-y options (allowed anywhere before "--") from args and returns
 // them.
 func extractGlobal(args []string) ([]string, globalOptions, error) {
 	var opts globalOptions
@@ -391,6 +410,8 @@ func extractGlobal(args []string) ([]string, globalOptions, error) {
 		switch {
 		case arg == "--user" || arg == "-u":
 			opts.user = true
+		case arg == "--yes" || arg == "-y":
+			opts.yes = true
 		case arg == "--profile" || arg == "-p":
 			if i+1 >= len(args) {
 				return nil, opts, usagef("option %s needs a value", arg)
@@ -532,12 +553,15 @@ func (a *App) lock() (func(), error) {
 	interrupted := make(chan os.Signal, 1)
 	signal.Notify(interrupted, os.Interrupt, syscall.SIGTERM)
 	done := make(chan struct{})
+	interrupt := make(chan struct{})
+	a.interrupt, a.askedOff = interrupt, false
 	var got atomic.Bool
 	go func() {
 		select {
 		case <-interrupted:
 			got.Store(true)
 			signal.Stop(interrupted) // a second interruption is handled as usual: it stops aiplam
+			close(interrupt)
 		case <-done:
 		}
 	}()
@@ -545,7 +569,7 @@ func (a *App) lock() (func(), error) {
 		close(done)
 		signal.Stop(interrupted)
 		unlock()
-		if got.Load() {
+		if got.Load() && !a.askedOff {
 			a.warnf("interrupted: the command was completed first, so that links and configuration stay consistent.")
 		}
 	}, nil
@@ -1291,6 +1315,49 @@ func (a *App) selectEntry(s *profileState, args []string) (playbook.Entry, error
 		return playbook.Entry{}, usagef("too many arguments")
 	}
 }
+
+// confirm prints the changes a plan makes to links and asks the user to confirm them, unless --yes was given. Without
+// a terminal to ask in, it refuses. It is called right before applying a plan with changes; the plan is applied with
+// quiet, as its changes have been printed.
+func (a *App) confirm(plan playbook.Plan) error {
+	changes := plan.Changes()
+	for _, act := range changes {
+		a.printAction(act)
+	}
+	if a.yes || len(changes) == 0 {
+		return nil
+	}
+	if !a.Interactive || a.Stdin == nil {
+		a.errorf("nothing was changed: the changes above need confirming, and the input is not a terminal; run the " +
+			"command again with --yes (-y) to make them.")
+		return errSilent
+	}
+	fmt.Fprint(a.Stderr, "Proceed? [y/N] ")
+	answers := make(chan string, 1)
+	go func() {
+		answer, _ := bufio.NewReader(a.Stdin).ReadString('\n')
+		answers <- answer
+	}()
+	var answer string
+	select {
+	case answer = <-answers:
+		if !strings.HasSuffix(answer, "\n") {
+			fmt.Fprintln(a.Stderr) // the end of the input: the next message goes on a line of its own
+		}
+	case <-a.interrupt: // nil (waits for ever) when the command does not hold the lock
+		a.askedOff = true
+		fmt.Fprintln(a.Stderr)
+	}
+	switch strings.ToLower(strings.TrimSpace(answer)) {
+	case "y", "yes":
+		return nil
+	}
+	a.errorf("cancelled: nothing was changed.")
+	return errSilent
+}
+
+// quiet is the report function of playbook.Apply for plans whose changes confirm has printed.
+func quiet(playbook.Action) {}
 
 // printAction prints a creation as "  + link -> source" and a removal as "  - link (reason)".
 func (a *App) printAction(act playbook.Action) {

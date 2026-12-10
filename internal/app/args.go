@@ -45,7 +45,7 @@ type parsedArgs struct {
 }
 
 // shortOptions maps the short forms of the commands' options to their long names. "-h" (help) is handled apart, and
-// "-p" (--profile) and "-u" (--user) are removed by Run before commands parse their arguments.
+// "-p" (--profile), "-u" (--user) and "-y" (--yes) are removed by Run before commands parse their arguments.
 var shortOptions = map[string]string{
 	"a": "agent",
 	"A": "all",

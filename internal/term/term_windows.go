@@ -47,6 +47,11 @@ func colors(f *os.File) bool {
 	return true
 }
 
+func isTerminal(f *os.File) bool {
+	var mode uint32
+	return windows.GetConsoleMode(windows.Handle(f.Fd()), &mode) == nil
+}
+
 func restore() {
 	for h, mode := range changed {
 		_ = windows.SetConsoleMode(h, mode)

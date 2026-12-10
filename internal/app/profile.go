@@ -59,6 +59,9 @@ Subcommands:
   disable   disable profiles: unlink their playbooks
   switch    enable exactly the given profiles: disable the others and enable these, all-or-nothing
 
+Enabling, disabling, switching and removing an enabled profile show the links they would make and remove, and ask
+before changing them; -y, --yes changes them without asking, and is needed when the input is not a terminal.
+
 Enabling, disabling and switching are all-or-nothing: nothing changes if any link cannot be made (except links to
 files on Windows without developer mode or administrator rights, which are skipped with a warning). A profile's target
 folders and agent are not changed by any command: edit its file (and set its agent to '` + config.CustomAgent + `'
@@ -576,7 +579,10 @@ func (a *App) changeProfiles(enabled []*config.Profile, removed, added, stay []*
 	if err := a.checkEnabledWritable(); err != nil {
 		return err
 	}
-	if err := playbook.Apply(plan, a.printAction); err != nil {
+	if err := a.confirm(plan); err != nil {
+		return err
+	}
+	if err := playbook.Apply(plan, quiet); err != nil {
 		return fmt.Errorf("%w; the enabled profiles were not changed", err)
 	}
 	if err := config.SaveConfig(a.Managed, &config.Config{Enabled: enabled}); err != nil {
