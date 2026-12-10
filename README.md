@@ -486,7 +486,9 @@ removes a link that something else still needs. A command refuses to run, and ch
 - something is already where a link must go: a file, a folder, or even a link to the same artifact that aiplam did not
   make for that playbook. The one exception is a link to a file that is skipped on Windows without developer mode
   (see [Windows without developer mode](#windows-without-developer-mode)): what is there is left alone, as nothing is
-  created there.
+  created there. When a file or folder is in the way, the message says whether it is an identical copy of the
+  artifact, which can be removed (as when moving from copied skills to aiplam), or differs from it. Comparing a folder
+  ignores the files that file managers create in it (`.DS_Store`, `Thumbs.db`, `desktop.ini`).
 
 ```text
   profile 'default' (enabled)        playbook tools:  skills/tools-git/  ─┐

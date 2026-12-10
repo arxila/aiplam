@@ -471,6 +471,25 @@ func TestCollisions(t *testing.T) {
 		"does not belong to this playbook"}, "add", "t", third)
 	e.assertMissing(filepath.Join(e.homeSkills(), "t-b"))
 
+	// Copies in the way (as when moving from copied skills): identical or not, they are refused, and told apart.
+	copies := e.playbook("copies", "c-same", "c-meta", "c-diff")
+	for name, extra := range map[string]string{"c-same": "", "c-meta": ".DS_Store", "c-diff": "notes.md"} {
+		copied := e.skill(e.homeSkills(), name)
+		if extra != "" {
+			if err := os.WriteFile(filepath.Join(copied, extra), []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	identical := "already exists and is not a link (an identical copy of the artifact: it can be removed)"
+	e.mustFail(ExitFailure, []string{"'~/.agents/skills/c-same' " + identical, "'~/.agents/skills/c-meta' " + identical,
+		"'~/.agents/skills/c-diff' already exists and is not a link (it differs from the artifact)"}, "add", "c", copies)
+	for _, name := range []string{"c-same", "c-meta", "c-diff"} {
+		if err := os.RemoveAll(filepath.Join(e.homeSkills(), name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	// The same playbook in a second profile: it cannot be enabled besides the first one, but it can replace it.
 	e.mustRun(ExitOK, "profile", "add", "second", "-a", "standard")
 	e.mustRun(ExitOK, "add", "x", pb, "-p", "second")

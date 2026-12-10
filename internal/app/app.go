@@ -1471,6 +1471,12 @@ func (a *App) conflictText(c playbook.Action) string {
 		why = fmt.Sprintf("'%s' would also be linked by %s", a.pretty(c.Link), strings.Join(c.Others, ", "))
 	default:
 		why = fmt.Sprintf("'%s' already exists and is not a link", a.pretty(c.Link))
+		// Whether it is a copy of the artifact (as when moving from copied skills), or not: nothing when unknown.
+		if same, err := fsutil.SameContent(c.Link, c.Source); err == nil && same {
+			why += " (an identical copy of the artifact: it can be removed)"
+		} else if err == nil {
+			why += " (it differs from the artifact)"
+		}
 	}
 	return fmt.Sprintf("%s (%s) of playbook %s: %s", c.Name, c.Artifact, c.Playbook, why)
 }
