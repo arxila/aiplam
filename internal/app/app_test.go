@@ -772,6 +772,22 @@ func TestConfirmationKeys(t *testing.T) {
 	}
 }
 
+// TestNoProfileHintWithProblems checks that status tells how to enable a profile when none is, also when something
+// else needs attention.
+func TestNoProfileHintWithProblems(t *testing.T) {
+	e := newEnv(t)
+	e.mustRun(ExitOK, "init", "-u", "-a", "standard")
+	e.mustRun(ExitOK, "profile", "disable", "default")
+	if err := os.MkdirAll(e.homeSkills(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := symlink(t, filepath.Join(e.root, "gone"), filepath.Join(e.homeSkills(), "x-gone")); err != nil {
+		t.Fatal(err)
+	}
+	e.mustFail(ExitFailure, []string{"need attention", "No profile is enabled: enable one with 'aiplam profile " +
+		"enable <profile>'"}, "status")
+}
+
 func TestStatus(t *testing.T) {
 	e := newEnv(t)
 	e.mustRun(ExitOK, "init", "-u", "-a", "claude")

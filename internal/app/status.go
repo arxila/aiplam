@@ -342,13 +342,16 @@ func (a *App) cmdStatus(args []string) error {
 		if len(pending) > 1 && len(plan.Conflicts()) == 0 {
 			a.hintf("'%s' updates the %d playbooks at once.", a.hint("update --all"), len(pending))
 		}
+		if len(conf.Enabled) == 0 {
+			a.noProfileHint(false)
+		}
 		return errSilent
 	}
 	if len(plan.Skipped()) > 0 || unignored {
 		a.printf("\n%s\n", a.paintOut(styleGood, "Everything else is up to date."))
-		return nil
+	} else {
+		a.printf("\n%s\n", a.paintOut(styleGood, "Everything is up to date."))
 	}
-	a.printf("\n%s\n", a.paintOut(styleGood, "Everything is up to date."))
 	if len(conf.Enabled) == 0 {
 		a.noProfileHint(false)
 	}
