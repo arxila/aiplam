@@ -31,9 +31,9 @@ func Colors(f *os.File) bool {
 	return colors(f)
 }
 
-// IsTerminal reports whether f is a terminal (on Windows, a console), so that a user can answer a question there. A
-// pipe or a file is not, and neither is a terminal emulator that is not a console on Windows, such as mintty (Git
-// Bash).
+// IsTerminal reports whether f is a terminal (on Windows, a console, as in Windows Terminal), so that a user can answer
+// a question there. A pipe or a file is not, and neither may be a terminal emulator that is not a console on Windows,
+// such as an older mintty (current Git Bash windows are consoles behind the scenes).
 func IsTerminal(f *os.File) bool {
 	return isTerminal(f)
 }

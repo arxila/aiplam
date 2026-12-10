@@ -33,7 +33,7 @@ func colors(f *os.File) bool {
 	h := windows.Handle(f.Fd())
 	var mode uint32
 	if err := windows.GetConsoleMode(h, &mode); err != nil {
-		return false // not a console: a pipe, a file, or a terminal such as mintty (Git Bash)
+		return false // not a console: a pipe, a file, or a terminal such as an older mintty
 	}
 	if mode&windows.ENABLE_VIRTUAL_TERMINAL_PROCESSING != 0 {
 		return true
