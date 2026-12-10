@@ -867,10 +867,13 @@ A **selector** designates a playbook in a profile, as:
 | `list` | lists the profiles and their agents; `*` marks the enabled ones |
 | `show <profile>` | shows its agent, target folders and playbooks (versions, subfolders, formats, artifacts) |
 | `add <profile>` | creates a profile, not enabled, with `--agent` or `--folder` as in `init` |
-| `remove <profile>` | deletes it, with its registrations, removing its links first if it is enabled |
+| `remove <profile>` | deletes it, with its registrations, removing its links first (after asking) if it is enabled |
 | `enable <profile>,...` | enables profiles besides those already enabled, linking their playbooks; or again, after their files changed |
 | `disable <profile>,...` | disables profiles, unlinking their playbooks |
 | `switch <profile>,...` | enables exactly the given profiles: disables the others and enables these |
+
+`enable`, `disable`, `switch`, and `remove` of an enabled profile show the links they would make and remove, and ask
+before changing them, as `add`, `update` and `remove` do (see [Keeping links in step](#keeping-links-in-step)).
 
 Profile names use letters, digits, `_` and `-`, starting with a letter or digit; `aiplam-config` is reserved. A
 profile's file repeats its name exactly (`name: acme` in `acme.yaml`).
