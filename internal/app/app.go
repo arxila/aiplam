@@ -1317,9 +1317,9 @@ func (a *App) selectEntry(s *profileState, args []string) (playbook.Entry, error
 	}
 }
 
-// confirm prints the changes a plan makes to links and asks the user to confirm them, unless --yes was given. Without
-// a terminal to ask in, it refuses. It is called right before applying a plan with changes; the plan is applied with
-// quiet, as its changes have been printed.
+// confirm prints the changes a plan makes to links and asks the user to confirm them, unless --yes was given: in a
+// terminal, a single key answers. Without a terminal to ask in, it refuses. It is called right before applying a plan
+// with changes; the plan is applied with quiet, as its changes have been printed.
 func (a *App) confirm(plan playbook.Plan) error {
 	changes := plan.Changes()
 	for _, act := range changes {
@@ -1333,24 +1333,49 @@ func (a *App) confirm(plan playbook.Plan) error {
 			"command again with --yes (-y) to make them.")
 		return errSilent
 	}
+	// In a terminal, a single key answers, without Enter: y goes ahead, any other key cancels. Otherwise (as when the
+	// terminal mode cannot be changed), a line: y or yes goes ahead.
+	keys := false
+	if f, ok := a.Stdin.(*os.File); ok {
+		if restore, err := keyMode(f); err == nil {
+			keys = true
+			defer restore()
+		}
+	}
 	fmt.Fprint(a.Stderr, "Proceed? [y/N] ")
 	answers := make(chan string, 1)
 	go func() {
+		if keys {
+			key := make([]byte, 1)
+			n, _ := a.Stdin.Read(key)
+			answers <- string(key[:n])
+			return
+		}
 		answer, _ := bufio.NewReader(a.Stdin).ReadString('\n')
 		answers <- answer
 	}()
 	var answer string
 	select {
 	case answer = <-answers:
+		if keys {
+			if len(answer) == 1 && answer[0] > ' ' && answer[0] < 0x7f {
+				fmt.Fprint(a.Stderr, answer) // the key, as the terminal does not echo it
+			}
+			fmt.Fprintln(a.Stderr)
+			if answer == "y" || answer == "Y" {
+				return nil
+			}
+			break
+		}
 		if !strings.HasSuffix(answer, "\n") {
 			fmt.Fprintln(a.Stderr) // the end of the input: the next message goes on a line of its own
 		}
+		switch strings.ToLower(strings.TrimSpace(answer)) {
+		case "y", "yes":
+			return nil
+		}
 	case <-a.interrupt: // nil (waits for ever) when the command does not hold the lock
 		fmt.Fprintln(a.Stderr)
-	}
-	switch strings.ToLower(strings.TrimSpace(answer)) {
-	case "y", "yes":
-		return nil
 	}
 	// Nothing was changed, so an interruption needs no warning, even one received after the answer: on Windows, a
 	// console read ends, empty, on Ctrl+C before the interruption arrives.
@@ -1358,6 +1383,9 @@ func (a *App) confirm(plan playbook.Plan) error {
 	a.errorf("cancelled: nothing was changed.")
 	return errSilent
 }
+
+// keyMode is term.KeyMode, replaced in tests.
+var keyMode = term.KeyMode
 
 // quiet is the report function of playbook.Apply for plans whose changes confirm has printed.
 func quiet(playbook.Action) {}

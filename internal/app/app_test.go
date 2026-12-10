@@ -22,6 +22,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -36,6 +37,7 @@ import (
 	"arxila.io/aiplam/internal/fsutil"
 	"arxila.io/aiplam/internal/gitinfo"
 	"arxila.io/aiplam/internal/playbook"
+	"arxila.io/aiplam/internal/term"
 )
 
 type env struct {
@@ -694,6 +696,57 @@ func TestConfirmation(t *testing.T) {
 	// --yes only goes with the commands that ask.
 	e.mustFail(ExitUsage, []string{"'aiplam status' does not take --yes"}, "status", "--yes")
 	e.mustFail(ExitUsage, []string{"'aiplam init' does not take --yes"}, "init", "-y", "-u", "-a", "claude")
+}
+
+// TestConfirmationKeys checks the question in a terminal, where a single key answers (the terminal itself is replaced:
+// see term.KeyMode).
+func TestConfirmationKeys(t *testing.T) {
+	e := newEnv(t)
+	e.mustRun(ExitOK, "init", "-u", "-a", "standard")
+	e.noYes = true
+	pb := e.playbook("pb", "x-a")
+	link := filepath.Join(e.homeSkills(), "x-a")
+	set, restored := 0, 0
+	keyMode = func(*os.File) (func(), error) {
+		set++
+		return func() { restored++ }, nil
+	}
+	defer func() { keyMode = term.KeyMode }()
+
+	e.app.Interactive = true
+	ask := func(key string, code int) string {
+		t.Helper()
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		if _, err := w.WriteString(key); err != nil {
+			t.Fatal(err)
+		}
+		w.Close()
+		e.app.Stdin = r
+		var errOut bytes.Buffer
+		e.app.Stdout, e.app.Stderr = io.Discard, &errOut
+		if got := e.app.Run([]string{"add", "x", pb}); got != code {
+			t.Fatalf("key %q: exit %d\n%s", key, got, &errOut)
+		}
+		return errOut.String()
+	}
+	for key, echo := range map[string]string{"n": "n\n", "\r": "\n", "\n": "\n", "\x1b[A": "\n", "": "\n"} {
+		if errOut := ask(key, ExitFailure); !contains(errOut, "Proceed? [y/N] "+echo) ||
+			!contains(errOut, "cancelled: nothing was changed.") {
+			t.Fatalf("key %q:\n%s", key, errOut)
+		}
+		e.assertMissing(link)
+	}
+	if errOut := ask("Y", ExitOK); !contains(errOut, "Proceed? [y/N] Y\n") {
+		t.Fatalf("unexpected output:\n%s", errOut)
+	}
+	e.assertLink(link, filepath.Join(pb, "skills", "x-a"))
+	if set != 6 || restored != 6 {
+		t.Fatalf("terminal mode set %d times, restored %d times", set, restored)
+	}
 }
 
 func TestStatus(t *testing.T) {

@@ -20,10 +20,15 @@
 
 package term
 
-import "os"
+import (
+	"errors"
+	"os"
+)
 
 func colors(*os.File) bool { return false }
 
 func isTerminal(*os.File) bool { return false }
 
 func restore() {}
+
+func keyMode(*os.File) (func(), error) { return nil, errors.ErrUnsupported }

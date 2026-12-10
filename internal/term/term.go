@@ -38,6 +38,16 @@ func IsTerminal(f *os.File) bool {
 	return isTerminal(f)
 }
 
+// KeyMode puts the terminal f (on Windows, the console) in a mode where each key is read as soon as it is typed,
+// without waiting for Enter and without echoing it; interruptions (Ctrl+C) still interrupt. What was typed before is
+// discarded, so that it does not answer a question asked afterwards. The returned function puts the terminal back as it
+// was, discarding the input already waiting (the rest of a key that sends several bytes, such as an arrow key); what is
+// typed afterwards is read as usual by the program that reads next, such as the shell. It fails when f is not a
+// terminal, or its mode cannot be changed.
+func KeyMode(f *os.File) (restore func(), err error) {
+	return keyMode(f)
+}
+
 // Restore gives back to the consoles whose mode Colors changed (on Windows) the mode they had, so that aiplam leaves
 // them as it found them. Call it before exiting.
 func Restore() {

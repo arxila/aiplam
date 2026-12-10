@@ -36,4 +36,8 @@ func TestPipeIsNotTerminal(t *testing.T) {
 	if Colors(w) {
 		t.Fatal("colors on a pipe")
 	}
+	if restore, err := KeyMode(r); err == nil {
+		restore()
+		t.Fatal("key mode on a pipe")
+	}
 }

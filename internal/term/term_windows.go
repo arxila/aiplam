@@ -52,6 +52,23 @@ func isTerminal(f *os.File) bool {
 	return windows.GetConsoleMode(windows.Handle(f.Fd()), &mode) == nil
 }
 
+func keyMode(f *os.File) (func(), error) {
+	h := windows.Handle(f.Fd())
+	var mode uint32
+	if err := windows.GetConsoleMode(h, &mode); err != nil {
+		return nil, err
+	}
+	_ = windows.FlushConsoleInputBuffer(h)
+	// ENABLE_PROCESSED_INPUT stays: Ctrl+C is still an interruption.
+	if err := windows.SetConsoleMode(h, mode&^(windows.ENABLE_LINE_INPUT|windows.ENABLE_ECHO_INPUT)); err != nil {
+		return nil, err
+	}
+	return func() {
+		_ = windows.FlushConsoleInputBuffer(h)
+		_ = windows.SetConsoleMode(h, mode)
+	}, nil
+}
+
 func restore() {
 	for h, mode := range changed {
 		_ = windows.SetConsoleMode(h, mode)

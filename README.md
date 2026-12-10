@@ -479,10 +479,11 @@ Proceed? [y/N] y
 Updated acme (profile 'default').
 ```
 
-- Every command in the table shows the links it would create and remove, and asks before changing them: only `y` or
-  `yes` goes ahead. `-y`, `--yes` makes the changes without asking. Without a terminal to ask in (scripts, git hooks,
-  CI), a command that would change links refuses, and changes nothing, unless it is given `--yes`. A command with
-  nothing to change never asks. On Windows, Git Bash (mintty) is not seen as a terminal: use `--yes` there.
+- Every command in the table shows the links it would create and remove, and asks before changing them: a single key
+  answers, without Enter. `y` goes ahead; any other key, Enter included, or Ctrl+C cancels. `-y`, `--yes` makes the
+  changes without asking. Without a terminal to ask in (scripts, git hooks, CI), a command that would change links
+  refuses, and changes nothing, unless it is given `--yes`. A command with nothing to change never asks. On Windows,
+  Git Bash (mintty) is not seen as a terminal: use `--yes` there.
 
 - Links that stay the same are left alone: `profile switch` from one profile to another that registers the same
   playbook does not touch its links.

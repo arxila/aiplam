@@ -31,8 +31,10 @@ func colors(f *os.File) bool {
 }
 
 func isTerminal(f *os.File) bool {
-	_, err := unix.IoctlGetTermios(int(f.Fd()), unix.TIOCGETA)
+	_, err := unix.IoctlGetTermios(int(f.Fd()), getTermios)
 	return err == nil
 }
 
 func restore() {}
+
+const getTermios, setTermiosFlush = unix.TIOCGETA, unix.TIOCSETAF
