@@ -217,7 +217,7 @@ func (a *App) profileList() error {
 	}
 	a.warnChanged(conf)
 	if len(conf.Enabled) == 0 {
-		a.hintf("No profile is enabled: enable one with '%s'.", a.hint("profile enable <profile>"))
+		a.noProfileHint(true)
 	}
 	return nil
 }

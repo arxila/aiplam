@@ -69,7 +69,8 @@ func TestNewClone(t *testing.T) {
 	if err := os.RemoveAll(config.LocalDir(project)); err != nil {
 		t.Fatal(err)
 	}
-	e.mustFail(ExitOK, []string{"enabled profiles: none", "Everything is up to date."}, "status")
+	e.mustFail(ExitOK, []string{"enabled profiles: none", "Everything is up to date.",
+		"No profile is enabled: enable one with 'aiplam profile enable <profile>'"}, "status")
 	e.mustRun(ExitOK, "list")
 	e.mustFail(ExitOK, []string{"No profile is enabled"}, "profile", "list")
 	e.mustFail(ExitFailure, []string{"already a managed folder: it has profiles ('a', 'b')"}, "init", project, "-a", "claude")

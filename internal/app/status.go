@@ -334,7 +334,20 @@ func (a *App) cmdStatus(args []string) error {
 		return nil
 	}
 	a.printf("\n%s\n", a.paintOut(styleGood, "Everything is up to date."))
+	if len(conf.Enabled) == 0 {
+		a.noProfileHint(false)
+	}
 	return nil
+}
+
+// noProfileHint tells how to enable a profile, when none is; listed says whether the profiles have just been listed.
+func (a *App) noProfileHint(listed bool) {
+	if listed {
+		a.hintf("No profile is enabled: enable one with '%s'.", a.hint("profile enable <profile>"))
+		return
+	}
+	a.hintf("No profile is enabled: enable one with '%s' ('%s' lists them).", a.hint("profile enable <profile>"),
+		a.hint("profile list"))
 }
 
 // mayOwner returns the playbook, among those of profiles, that a link whose target cannot be resolved may belong to

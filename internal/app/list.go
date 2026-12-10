@@ -71,8 +71,7 @@ func (a *App) cmdList(args []string) error {
 	a.warnChanged(st.conf)
 	if len(st.enabled) == 0 {
 		a.printf("\n")
-		a.hintf("No profile is enabled: enable one with '%s' ('%s' lists them).",
-			a.hint("profile enable <profile>"), a.hint("profile list"))
+		a.noProfileHint(false)
 		return nil
 	}
 	versions := map[string]string{}
