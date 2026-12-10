@@ -1329,6 +1329,7 @@ func (a *App) confirm(plan playbook.Plan) error {
 		return nil
 	}
 	if !a.Interactive || a.Stdin == nil {
+		a.askedOff = true // nothing was changed: an interruption needs no warning
 		a.errorf("nothing was changed: the changes above need confirming, and the input is not a terminal; run the " +
 			"command again with --yes (-y) to make them.")
 		return errSilent
