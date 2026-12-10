@@ -44,7 +44,8 @@ only creates and removes links, and the folders that hold them (see [Clean by de
 
 - [Install](#install) and [Quick start](#quick-start)
 - [Concepts](#concepts): artifacts, playbooks, target folders, agents, profiles, managed folders
-- [How it works](#how-it-works): linking, Windows, updating, collisions, finding the managed folder, sharing, monorepos
+- [How it works](#how-it-works): linking, Windows, keeping links in step (and confirming changes), collisions, finding
+  the managed folder, sharing, monorepos, editing by hand
 - [Agents in detail](#agents-in-detail): the formats each agent reads, and guidelines (`AGENTS.md` and the like)
 - [Clean by design](#clean-by-design)
 - [Reference](#reference): commands, configuration files, colors, exit codes
@@ -88,9 +89,9 @@ aiplam --version
 
 To upgrade it later: `brew upgrade aiplam`; on Windows, run the first commands again.
 
-**Important**: On Windows, skills (folders) are linked without any special rights; but subagents, commands and
-rules (all of which are typically files) need developer mode: 
-see [Windows without developer mode](#windows-without-developer-mode).
+**Important**: on Windows, skills (folders) are linked without any special rights, but subagents, commands and rules
+(usually files) need developer mode or administrator rights: see [Windows without developer
+mode](#windows-without-developer-mode).
 
 Other ways to install it:
 
@@ -277,10 +278,11 @@ that `--agent <template>` fills in a profile's target folders:
 | `gemini` | Gemini CLI | skills, subagents, commands in `.gemini/...` |
 | `junie` | JetBrains Junie | skills, subagents, commands in `.junie/...`; rules |
 | `opencode` | OpenCode | skills, subagents, commands in `.opencode/...` (`~/.config/opencode/...`) |
-| `devin` | Devin (formerly Windsurf) | skills, subagents in `.devin/...` (`~/.config/devin/...`); rules |
+| `devin` | Devin (formerly Windsurf) | skills, subagents in `.devin/...` (`~/.config/devin/...`); rules in `.devin/rules` |
 
 - Copilot's prompts and the rules of Cursor and Junie are read in projects only, so these templates have no target
   folder for them in the home folder.
+- In the home folder on Windows, Devin's skills and subagents are in `%APPDATA%\devin\...`.
 - Every template but `standard` and `claude` has a `:standard` variant (`junie:standard`, ...) that links skills into
   the cross-agent `.agents/skills` instead, which these agents read too.
 - `aiplam profile --help` lists every template with its exact target folders.
@@ -467,6 +469,7 @@ difference:
 | `profile enable` | profiles are enabled, or enabled again after their files changed | their playbooks' artifacts | none, or those no longer wanted |
 | `profile disable` | profiles are disabled | none | their playbooks' links |
 | `profile switch` | exactly the given profiles are enabled | those not already linked | those no longer wanted |
+| `profile remove` | an enabled profile is deleted | none | its playbooks' links |
 
 ```text
 $ git checkout v1.3.0              # v1.3.0 adds skills/acme-audit/ and deletes skills/acme-review/
@@ -479,20 +482,26 @@ Proceed? [y/N] y
 Updated acme (profile 'default').
 ```
 
-- Every command in the table shows the links it would create and remove, and asks before changing them: a single key
-  answers, without Enter. `y` goes ahead; any other key, Enter included, or Ctrl+C cancels. `-y`, `--yes` makes the
-  changes without asking. Without a terminal to ask in (scripts, git hooks, CI), or with the output redirected (where
-  the changes and the question cannot be seen), a command that would change links refuses, and changes nothing, unless
-  it is given `--yes`. A command with nothing to change never asks. On Windows, consoles ask: Windows Terminal, the old
-  console, and Git Bash, in Windows Terminal or in its own window. A terminal that is not a Windows console, such as an
-  older mintty, may not be seen as one: use `--yes` there.
-
 - Links that stay the same are left alone: `profile switch` from one profile to another that registers the same
   playbook does not touch its links.
 - Removing a link removes the folders this leaves empty, up to the managed folder.
 - `aiplam status` shows what `update` would change, without changing anything.
 - `aiplam update --all` updates every playbook at once: after a `git pull` that changed several playbooks, or in a git
   hook (see [Monorepos](#monorepos)).
+
+#### Confirming the changes
+
+Every command in the table shows the links it would create and remove, as in the example above, and asks before
+changing them:
+
+- A single key answers, without Enter: `y` goes ahead; any other key, Enter included, or Ctrl+C cancels, and nothing
+  is changed.
+- `-y`, `--yes` makes the changes without asking.
+- Without a terminal to ask in (scripts, git hooks, CI), or with the output redirected (where the changes and the
+  question cannot be seen), the command refuses, and changes nothing, unless it is given `--yes`.
+- A command with nothing to change never asks.
+- On Windows, consoles ask: Windows Terminal, the old console, and Git Bash, in Windows Terminal or in its own window.
+  A terminal that is not a Windows console, such as an older mintty, may not be seen as one: use `--yes` there.
 
 ### One owner per link
 
@@ -605,6 +614,7 @@ aiplam does not check what other managed folders link, nor which of them an agen
     /.claude/skills/acme-*
     /.claude/agents/acme-*
   ```
+
 - Each line covers a playbook's links of one kind, present and future, through its format. But when that would also
   make git ignore something else in the target folder (the format is only `*`, or it matches something there that is
   not a playbook's link), the lines name each link instead.
@@ -767,7 +777,8 @@ or when the agent finds them relevant), according to each agent's documentation:
 - **Repeatable.** Every command can be run again. `status` and `list` change nothing.
 - **One at a time.** Commands that change a managed folder run one at a time: while one runs, others on the same
   managed folder fail (`status` and `list` still work). Interrupting one (Ctrl+C) takes effect once it has finished its
-  changes, which takes milliseconds, so that links and configuration never disagree.
+  changes, which takes milliseconds, so that links and configuration never disagree; at the question before the
+  changes, it cancels at once.
 
 aiplam is not a security tool: it does not check what a playbook contains, and agents act on the skills, subagents
 and rules it links. Link only playbooks you trust.
@@ -797,8 +808,8 @@ overview.
 - `-u`, `--user`: use the user managed folder, wherever the command is run.
 - `-p`, `--profile P,...`: for `add`, `update` and `remove`, the profiles to act on, enabled or not. It can be left out
   when exactly one profile is enabled (and always with `update --all`). For `init`, the names of the first profiles.
-- `-y`, `--yes`: for `add`, `update`, `remove` and `profile`, make the changes to links without asking (see [Keeping
-  links in step](#keeping-links-in-step)); needed without a terminal, or with the output redirected.
+- `-y`, `--yes`: for `add`, `update`, `remove` and `profile`, make the changes to links without asking (see [Confirming
+  the changes](#confirming-the-changes)); needed without a terminal, or with the output redirected.
 - `-h`, `--help`: the command's help.
 - Options that take lists accept repeated options or comma-separated values; quote values holding commas or colons
   (`--folder 'skills:"my, folder"'`). `--` ends the options.
@@ -821,7 +832,10 @@ that needs attention, exiting with 1 if there is anything:
 - problems in the configuration files, and missing playbook folders;
 - enabled profiles whose files have changed since they were enabled (`profile enable` brings their links up to date);
 - the links `update` would create or remove, or why it would refuse to;
-- links left behind (see [Editing the configuration by hand](#editing-the-configuration-by-hand));
+- in a project, links that would duplicate those of the user managed folder (see [One owner per
+  link](#one-owner-per-link));
+- links left behind (see [Editing the configuration by hand](#editing-the-configuration-by-hand)), and links or target
+  folders that cannot be read;
 - target folders, or playbook subfolders, that are files instead of folders;
 - without counting them, the artifacts that cannot be linked on Windows without developer mode, and the links that
   git does not ignore (with the lines to add to `.gitignore`).
@@ -873,7 +887,7 @@ A **selector** designates a playbook in a profile, as:
 | `switch <profile>,...` | enables exactly the given profiles: disables the others and enables these |
 
 `enable`, `disable`, `switch`, and `remove` of an enabled profile show the links they would make and remove, and ask
-before changing them, as `add`, `update` and `remove` do (see [Keeping links in step](#keeping-links-in-step)).
+before changing them, as `add`, `update` and `remove` do (see [Confirming the changes](#confirming-the-changes)).
 
 Profile names use letters, digits, `_` and `-`, starting with a letter or digit; `aiplam-config` is reserved. A
 profile's file repeats its name exactly (`name: acme` in `acme.yaml`).
@@ -904,9 +918,9 @@ validates:
   ```
 
 - `.local/enabled-profiles.yaml`: the **enabled profiles**, each with all that its own file said when it was enabled (or
-  last changed by `add` or `remove`). Written by `init`, `profile enable`, `disable` and `switch`, and by `add` and
-  `remove` for enabled profiles. Never edit or share it: it says what is linked in this copy of the managed folder, and
-  the `.local` folder holds a `.gitignore` that keeps it out of git.
+  last changed by `add` or `remove`). Written by `init`, `profile enable`, `disable`, `switch` and `remove`, and by
+  `add` and `remove` for enabled profiles. Never edit or share it: it says what is linked in this copy of the managed
+  folder, and the `.local` folder holds a `.gitignore` that keeps it out of git.
 - `.lock`, which keeps two commands from changing the managed folder at once, and a `.gitignore` that keeps `.lock`
   (and the temporary files of interrupted saves) out of git when the `.aiplam` folder is committed.
 
@@ -948,7 +962,7 @@ Windows, a console). Output written to a file or a pipe never has colors, and se
 | Code | Meaning |
 |---|---|
 | `0` | success |
-| `1` | failure, cancelled operation (also a question answered with no, or that cannot be asked) or (for `status`) something needs attention |
+| `1` | failure, cancelled operation (also a question not answered with `y`, or that cannot be asked) or (for `status`) something needs attention |
 | `2` | invalid command line |
 
 ## License
