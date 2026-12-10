@@ -486,7 +486,12 @@ func TestCollisions(t *testing.T) {
 
 	// Copies in the way (as when moving from copied skills): identical or not, they are refused, and told apart.
 	copies := e.playbook("copies", "c-same", "c-meta", "c-diff")
-	for name, extra := range map[string]string{"c-same": "", "c-meta": ".DS_Store", "c-diff": "notes.md"} {
+	// An artifact that is a link, in the playbook, to its real folder: compared by what it leads to.
+	real := e.skill(filepath.Join(copies, "real"), "c-link")
+	if err := symlink(t, real, filepath.Join(copies, "skills", "c-link")); err != nil {
+		t.Fatal(err)
+	}
+	for name, extra := range map[string]string{"c-same": "", "c-meta": ".DS_Store", "c-diff": "notes.md", "c-link": ""} {
 		copied := e.skill(e.homeSkills(), name)
 		if extra != "" {
 			if err := os.WriteFile(filepath.Join(copied, extra), []byte("x"), 0o644); err != nil {
@@ -496,8 +501,9 @@ func TestCollisions(t *testing.T) {
 	}
 	identical := "already exists and is not a link (an identical copy of the artifact: it can be removed)"
 	e.mustFail(ExitFailure, []string{"'~/.agents/skills/c-same' " + identical, "'~/.agents/skills/c-meta' " + identical,
+		"'~/.agents/skills/c-link' " + identical,
 		"'~/.agents/skills/c-diff' already exists and is not a link (it differs from the artifact)"}, "add", "c", copies)
-	for _, name := range []string{"c-same", "c-meta", "c-diff"} {
+	for _, name := range []string{"c-same", "c-meta", "c-diff", "c-link"} {
 		if err := os.RemoveAll(filepath.Join(e.homeSkills(), name)); err != nil {
 			t.Fatal(err)
 		}
