@@ -457,6 +457,7 @@ func (a *App) reportRenamedIDs(before, after []playbook.Entry) {
 // --- update -------------------------------------------------------------------------------------------------------
 
 const updateUsage = `Usage: aiplam update [<name|id|playbookfolder>] [<playbookfolder>] [--profile PROFILE...]
+       aiplam update --all [--profile PROFILE...]
 
 Brings a playbook's links in line with its playbook folder, as currently checked out:
   - links its new artifacts;
@@ -465,7 +466,8 @@ Brings a playbook's links in line with its playbook folder, as currently checked
 The playbook is chosen, in each profile, by:
   - nothing: the playbook registered for the current folder;
   - an id, a name or a playbook folder, when it designates a single playbook;
-  - a name and a playbook folder.
+  - a name and a playbook folder;
+  - --all: every playbook of every enabled profile (or of the profiles given with --profile).
 
 aiplam never fetches, pulls or switches a checkout: select the version in the playbook folder first. Only the
 playbooks of the enabled profiles are linked, so only they have anything to update. Nothing is changed if a link
@@ -473,26 +475,42 @@ cannot be made ('aiplam add --help' explains why that can happen), except links 
 mode or administrator rights, which are skipped with a warning.
 
 Options:
-  -p, --profile PROFILE,...   the profiles to update the playbook in (default: the enabled profile, when only one is)
+  -A, --all                   update every playbook of the profiles
+  -p, --profile PROFILE,...   the profiles to update the playbook in (default: the enabled profile, when only one is;
+                              with --all, every enabled profile)
 
 Examples:
   cd ~/Workspace/arxila-ai-playbook
   git checkout v1.3.0
   aiplam update                # the playbook registered for the current folder
   aiplam update arxila
+  aiplam update --all          # after a 'git pull' in a monorepo, for example
 `
 
 func (a *App) cmdUpdate(args []string) error {
-	p, err := parseArgs(args, nil, nil)
+	p, err := parseArgs(args, nil, []string{"all"})
 	if err != nil {
 		return err
 	}
+	all := p.bools["all"]
 	if len(p.positional) > 2 {
 		return usagef("too many arguments")
 	}
-	st, err := a.load(p.positional, "update the playbook in")
+	if all && len(p.positional) > 0 {
+		return usagef("--all takes no playbook: it updates every playbook of the profiles")
+	}
+	var st *selectionState
+	if all {
+		st, err = a.loadAll()
+	} else {
+		st, err = a.load(p.positional, "update the playbook in")
+	}
 	if err != nil {
 		return err
+	}
+	if len(st.selections) == 0 {
+		a.printf("No playbooks are registered in profile(s) %s: nothing to update.\n", profileNames(st.profiles))
+		return nil
 	}
 	scope := map[playbook.Key]bool{}
 	for _, sel := range st.selections {
@@ -553,10 +571,43 @@ type selection struct {
 	entry   playbook.Entry
 }
 
-// selectionState is a state with the playbooks chosen by update or remove.
+// selectionState is a state with the playbooks chosen by update or remove, in the profiles acted on.
 type selectionState struct {
 	*state
+	profiles   []*profileState
 	selections []selection
+}
+
+// loadAll loads the state and chooses every playbook of the profiles given with --profile, or else of every enabled
+// profile (update --all).
+func (a *App) loadAll() (*selectionState, error) {
+	st, err := a.loadState()
+	if err != nil {
+		return nil, err
+	}
+	profiles := st.enabled
+	if len(a.Profiles) > 0 {
+		if profiles, err = a.selectProfiles(st, "update the playbooks in"); err != nil {
+			return nil, err
+		}
+	} else {
+		if len(st.enabled) == 0 {
+			return nil, fmt.Errorf("no profile is enabled, so there is nothing to update: enable one with '%s'",
+				a.hint("profile enable <profile>"))
+		}
+		for _, s := range st.enabled {
+			if s.changed != "" {
+				return nil, errors.New(s.changed)
+			}
+		}
+	}
+	sst := &selectionState{state: st, profiles: profiles}
+	for _, s := range profiles {
+		for _, e := range s.entries {
+			sst.selections = append(sst.selections, selection{profile: s, entry: e})
+		}
+	}
+	return sst, nil
 }
 
 // load loads the state and chooses, in each profile acted on (see selectProfiles), the playbook args designate.
@@ -569,7 +620,7 @@ func (a *App) load(args []string, verb string) (*selectionState, error) {
 	if err != nil {
 		return nil, err
 	}
-	sst := &selectionState{state: st}
+	sst := &selectionState{state: st, profiles: profiles}
 	for _, s := range profiles {
 		e, err := a.selectEntry(s, args)
 		if err != nil {

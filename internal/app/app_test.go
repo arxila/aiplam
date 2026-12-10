@@ -561,6 +561,66 @@ func TestUpdateAndRemove(t *testing.T) {
 		"remove", "x")
 }
 
+func TestUpdateAll(t *testing.T) {
+	e := newEnv(t)
+	e.mustRun(ExitOK, "init", "-u", "-a", "standard")
+	e.mustRun(ExitOK, "profile", "disable", "default")
+	e.mustFail(ExitFailure, []string{"no profile is enabled, so there is nothing to update"}, "update", "--all")
+	e.mustRun(ExitOK, "profile", "enable", "default")
+	out, _ := e.mustRun(ExitOK, "update", "--all")
+	if !contains(out, "No playbooks are registered in profile(s) 'default': nothing to update.") {
+		t.Fatalf("unexpected output:\n%s", out)
+	}
+	a, b := e.playbook("a", "a-1"), e.playbook("b", "b-1")
+	e.mustRun(ExitOK, "add", "a", a)
+	e.mustRun(ExitOK, "add", "b", b)
+	e.mustRun(ExitOK, "profile", "add", "other", "-a", "claude")
+	c := e.playbook("c", "c-1")
+	e.mustRun(ExitOK, "add", "c", c, "-p", "other")
+	e.mustRun(ExitOK, "profile", "enable", "other")
+
+	// New artifacts in every playbook: status suggests --all, which updates them all, in every enabled profile.
+	for _, pb := range []string{a, b, c} {
+		e.skill(filepath.Join(pb, "skills"), filepath.Base(pb)+"-2")
+	}
+	e.mustFail(ExitFailure, []string{"'aiplam update --all' updates the 3 playbooks at once."}, "status")
+	out, _ = e.mustRun(ExitOK, "update", "-A")
+	for _, want := range []string{"Updating playbook a of profile 'default'", "Updating playbook b of profile 'default'",
+		"Updating playbook c of profile 'other'", "Updated a (profile 'default'), b (profile 'default'), c (profile " +
+			"'other')."} {
+		if !contains(out, want) {
+			t.Fatalf("missing %q in:\n%s", want, out)
+		}
+	}
+	e.assertLink(filepath.Join(e.homeSkills(), "a-2"), filepath.Join(a, "skills", "a-2"))
+	e.assertLink(filepath.Join(e.homeSkills(), "b-2"), filepath.Join(b, "skills", "b-2"))
+	e.assertLink(filepath.Join(e.home, ".claude", "skills", "c-2"), filepath.Join(c, "skills", "c-2"))
+	e.mustRun(ExitOK, "status")
+
+	// Only the profiles given; a profile not enabled has nothing to update.
+	e.skill(filepath.Join(a, "skills"), "a-3")
+	e.skill(filepath.Join(c, "skills"), "c-3")
+	e.mustRun(ExitOK, "update", "--all", "-p", "other")
+	e.assertLink(filepath.Join(e.home, ".claude", "skills", "c-3"), filepath.Join(c, "skills", "c-3"))
+	e.assertMissing(filepath.Join(e.homeSkills(), "a-3"))
+	e.mustRun(ExitOK, "profile", "disable", "other")
+	out, _ = e.mustRun(ExitOK, "update", "--all", "--profile", "other")
+	if !contains(out, "Nothing to update for playbook c (profile 'other')") {
+		t.Fatalf("unexpected output:\n%s", out)
+	}
+
+	// Usage, and a changed profile.
+	e.mustFail(ExitUsage, []string{"--all takes no playbook"}, "update", "--all", "a")
+	e.mustFail(ExitUsage, []string{"option -A takes no value"}, "update", "-A=x")
+	prof := e.profile(e.home, "default")
+	prof.Targets = append(prof.Targets, config.Target{Kind: "extra", Folder: "extra"})
+	if err := config.SaveProfile(e.home, prof); err != nil {
+		t.Fatal(err)
+	}
+	e.mustFail(ExitFailure, []string{"profile 'default' has changed"}, "update", "--all")
+	e.assertMissing(filepath.Join(e.homeSkills(), "a-3"))
+}
+
 func TestStatus(t *testing.T) {
 	e := newEnv(t)
 	e.mustRun(ExitOK, "init", "-u", "-a", "claude")

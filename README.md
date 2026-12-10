@@ -471,6 +471,8 @@ Updated acme (profile 'default').
   playbook does not touch its links.
 - Removing a link removes the folders this leaves empty, up to the managed folder.
 - `aiplam status` shows what `update` would change, without changing anything.
+- `aiplam update --all` updates every playbook at once: after a `git pull` that changed several playbooks, or in a git
+  hook (see [Monorepos](#monorepos)).
 
 ### One owner per link
 
@@ -601,6 +603,14 @@ aiplam profile enable discovery    # and now the search skills too
   git does not ignore them either.
 - Each developer enables the profiles wanted: committing `.aiplam` shares the profiles, not which ones are enabled.
 - This selects which skills agents load, not which code they can reach: agents can still read and change every module.
+- A `git pull` can add or remove skills in many modules at once: `aiplam update --all` brings every playbook's links in
+  line. A `post-merge` and a `post-checkout` hook (`.git/hooks/post-merge`, `.git/hooks/post-checkout`) can run it
+  after every pull or checkout:
+
+  ```bash
+  #!/bin/sh
+  aiplam update --all
+  ```
 
 ### Editing the configuration by hand
 
@@ -735,6 +745,7 @@ aiplam status [<folder>|--user]                                   # managed fold
 aiplam list [<folder>|--user]                                     # the links of the enabled profiles, by kind
 aiplam add <name> <playbookfolder> [--folder K:S[:F]...]          # register a playbook and link its artifacts
 aiplam update [<name|id|playbookfolder>] [<playbookfolder>]       # link new artifacts, unlink deleted ones
+aiplam update --all                                               # the same, for every playbook
 aiplam remove <name|id|playbookfolder> [<playbookfolder>]         # remove a playbook's links and unregister it
 aiplam profile list|show|remove [<profile>]                       # manage profiles (working scopes)
 aiplam profile add <profile> (--agent A | --folder K:F...)        # create a profile, with its target folders
@@ -748,7 +759,7 @@ overview.
 
 - `-u`, `--user`: use the user managed folder, wherever the command is run.
 - `-p`, `--profile P,...`: for `add`, `update` and `remove`, the profiles to act on, enabled or not. It can be left out
-  when exactly one profile is enabled. For `init`, the names of the first profiles.
+  when exactly one profile is enabled (and always with `update --all`). For `init`, the names of the first profiles.
 - `-h`, `--help`: the command's help.
 - Options that take lists accept repeated options or comma-separated values; quote values holding commas or colons
   (`--folder 'skills:"my, folder"'`). `--` ends the options.
@@ -798,6 +809,7 @@ artifacts:
 
 **`aiplam update [<selector>]`** links a playbook's new artifacts and unlinks those that no longer exist, in each
 profile given (or the only enabled one). Without a selector, it updates the playbook registered for the current folder.
+With `-A`, `--all`, it updates every playbook of every enabled profile (or of the profiles given with `--profile`).
 
 **`aiplam remove <selector>`** removes a playbook's links (in enabled profiles) and unregisters it. Only links are
 removed: the playbook folder is left in place.

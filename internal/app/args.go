@@ -48,6 +48,7 @@ type parsedArgs struct {
 // "-p" (--profile) and "-u" (--user) are removed by Run before commands parse their arguments.
 var shortOptions = map[string]string{
 	"a": "agent",
+	"A": "all",
 	"f": "folder",
 }
 
