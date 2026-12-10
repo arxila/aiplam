@@ -60,7 +60,8 @@ Subcommands:
   switch    enable exactly the given profiles: disable the others and enable these, all-or-nothing
 
 Enabling, disabling, switching and removing an enabled profile show the links they would make and remove, and ask
-before changing them; -y, --yes changes them without asking, and is needed when the input is not a terminal.
+before changing them; -y, --yes changes them without asking, and is needed without a terminal (or with the output
+redirected).
 
 Enabling, disabling and switching are all-or-nothing: nothing changes if any link cannot be made (except links to
 files on Windows without developer mode or administrator rights, which are skipped with a warning). A profile's target

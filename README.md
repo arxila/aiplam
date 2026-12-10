@@ -481,10 +481,11 @@ Updated acme (profile 'default').
 
 - Every command in the table shows the links it would create and remove, and asks before changing them: a single key
   answers, without Enter. `y` goes ahead; any other key, Enter included, or Ctrl+C cancels. `-y`, `--yes` makes the
-  changes without asking. Without a terminal to ask in (scripts, git hooks, CI), a command that would change links
-  refuses, and changes nothing, unless it is given `--yes`. A command with nothing to change never asks. On Windows,
-  consoles ask: Windows Terminal, the old console, and Git Bash, in Windows Terminal or in its own window. A terminal
-  that is not a Windows console, such as an older mintty, may not be seen as one: use `--yes` there.
+  changes without asking. Without a terminal to ask in (scripts, git hooks, CI), or with the output redirected (where
+  the changes and the question cannot be seen), a command that would change links refuses, and changes nothing, unless
+  it is given `--yes`. A command with nothing to change never asks. On Windows, consoles ask: Windows Terminal, the old
+  console, and Git Bash, in Windows Terminal or in its own window. A terminal that is not a Windows console, such as an
+  older mintty, may not be seen as one: use `--yes` there.
 
 - Links that stay the same are left alone: `profile switch` from one profile to another that registers the same
   playbook does not touch its links.
@@ -797,7 +798,7 @@ overview.
 - `-p`, `--profile P,...`: for `add`, `update` and `remove`, the profiles to act on, enabled or not. It can be left out
   when exactly one profile is enabled (and always with `update --all`). For `init`, the names of the first profiles.
 - `-y`, `--yes`: for `add`, `update`, `remove` and `profile`, make the changes to links without asking (see [Keeping
-  links in step](#keeping-links-in-step)); needed when the input is not a terminal.
+  links in step](#keeping-links-in-step)); needed without a terminal, or with the output redirected.
 - `-h`, `--help`: the command's help.
 - Options that take lists accept repeated options or comma-separated values; quote values holding commas or colons
   (`--folder 'skills:"my, folder"'`). `--` ends the options.

@@ -114,7 +114,8 @@ type App struct {
 	FileLinks func() bool
 	// Stdin is where the answers to questions are read from.
 	Stdin io.Reader
-	// Interactive says whether Stdin is a terminal, where a user can answer questions: New sets it.
+	// Interactive says whether questions can be asked: whether Stdin is a terminal, where a user can answer them, and
+	// Stdout and Stderr too, where the user sees the changes asked about and the question. New sets it.
 	Interactive bool
 	// ColorOut and ColorErr say whether colors are written to Stdout and Stderr: New sets them when each one is a
 	// terminal that shows them (see term.Colors), unless the NO_COLOR environment variable is set and not empty.
@@ -152,7 +153,8 @@ func New() (*App, error) {
 		appData = fsutil.Canonical(appData)
 	}
 	a := &App{Home: fsutil.Canonical(home), Cwd: cwd, Stdout: os.Stdout, Stderr: os.Stderr, Git: gitinfo.NewReader(),
-		AppData: appData, GOOS: runtime.GOOS, Stdin: os.Stdin, Interactive: term.IsTerminal(os.Stdin)}
+		AppData: appData, GOOS: runtime.GOOS, Stdin: os.Stdin,
+		Interactive: term.IsTerminal(os.Stdin) && term.IsTerminal(os.Stdout) && term.IsTerminal(os.Stderr)}
 	if os.Getenv("NO_COLOR") == "" { // https://no-color.org
 		a.ColorOut, a.ColorErr = term.Colors(os.Stdout), term.Colors(os.Stderr)
 	}
@@ -243,7 +245,7 @@ Options:
   -u, --user                 use the user managed folder (the home folder, e.g. /home/username)
   -p, --profile PROFILE,...  for add, update and remove: the profiles to act on; for init: the profiles to create
   -y, --yes                  for add, update, remove and profile: make the changes to links without asking (needed
-                             when the input is not a terminal, as in scripts and git hooks)
+                             without a terminal, as in scripts and git hooks, or with the output redirected)
 
 Getting started:
   aiplam init --user --agent claude                   # ~ as managed folder, with a profile for Claude Code
@@ -1330,8 +1332,8 @@ func (a *App) confirm(plan playbook.Plan) error {
 	}
 	if !a.Interactive || a.Stdin == nil {
 		a.askedOff = true // nothing was changed: an interruption needs no warning
-		a.errorf("nothing was changed: the changes above need confirming, and the input is not a terminal; run the " +
-			"command again with --yes (-y) to make them.")
+		a.errorf("nothing was changed: the changes above need confirming, and there is no terminal to ask in (the " +
+			"input or the output is not one); run the command again with --yes (-y) to make them.")
 		return errSilent
 	}
 	// In a terminal, a single key answers, without Enter: y goes ahead, any other key cancels. Otherwise (as when the

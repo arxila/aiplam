@@ -644,7 +644,8 @@ func TestConfirmation(t *testing.T) {
 	// Without a terminal: refused, unless --yes (or -y, anywhere before '--').
 	e.app.Interactive = false
 	e.mustFail(ExitFailure, []string{"+ ~/.agents/skills/x-a", "nothing was changed: the changes above need " +
-		"confirming, and the input is not a terminal; run the command again with --yes (-y)"}, "add", "x", pb)
+		"confirming, and there is no terminal to ask in (the input or the output is not one); run the command again " +
+		"with --yes (-y)"}, "add", "x", pb)
 	e.assertMissing(link)
 	if n := len(e.profile(e.home, "default").Playbooks); n != 0 {
 		t.Fatalf("%d playbooks registered", n)
