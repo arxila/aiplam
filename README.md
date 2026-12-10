@@ -334,7 +334,7 @@ aiplam add acme ../acme-ai-playbook --profile claude,junie   # linked for both
 aiplam update acme --profile claude,junie
 ```
 
-With more than one profile enabled, `add`, `update` and `remove` need `--profile`.
+With more than one profile enabled, `add`, `update` and `remove` need `--profile` (`update --all` does not).
 
 When the agents read the same files, a single custom profile can serve them all instead, with several target folders
 for a kind: each artifact is linked into all of them, and playbooks are registered once. For Claude Code and Junie,
@@ -354,9 +354,17 @@ targets:
   rules: [.claude/rules, .junie/rules]
 ```
 
-Agents that read another format for a kind (such as Copilot's `*.agent.md` subagents) need a profile of their own, with
-the formats given for its playbooks (see [Formats agents read](#formats-agents-read)). Only custom profiles can have
-several folders for a kind: a profile made from a template keeps that template's folders.
+Agents that read another format for a kind (such as Copilot's `*.agent.md` subagents, or Codex's `*.toml`) need a
+profile of their own, with the formats given for its playbooks (see [Formats agents read](#formats-agents-read)). Or,
+in the same custom profile, a kind of their own: kinds are only names, so `claude-agents` and `codex-agents` can take
+their artifacts from the same playbook subfolder, each with its format. Only custom profiles can have several folders
+for a kind: a profile made from a template keeps that template's folders.
+
+```bash
+aiplam init --user --folder skills:.claude/skills,skills:.agents/skills \
+  --folder claude-agents:.claude/agents,codex-agents:.codex/agents
+aiplam add my ~/Workspace/my-playbook -f 'claude-agents:subagents:my-*.md' -f 'codex-agents:subagents:my-*.toml'
+```
 
 ### Managed folders
 
@@ -574,7 +582,10 @@ aiplam does not check what other managed folders link, nor which of them an agen
 
 - Playbook folders are stored relative to the managed folder, so a project's `.aiplam` folder can be committed and
   shared, as long as everyone keeps the playbooks at the same place relative to the project (on Windows, a playbook
-  must be on the same drive as the managed folder).
+  must be on the same drive as the managed folder). A shared configuration works best with playbooks inside the
+  project itself (such as a monorepo's modules), or cloned at a fixed place next to it (`../acme-ai-playbook`),
+  documented in the project's README with the tag to check out: the configuration does not say where to clone a
+  playbook from, nor which version to use.
 - **The links must never be committed.** They are specific to each machine: they lead to where each developer keeps
   the playbooks, a Windows clone cannot use links committed elsewhere, and on Windows, links to folders are junctions,
   which git does not store as links at all. Add them to the project's `.gitignore` (aiplam never changes it).
