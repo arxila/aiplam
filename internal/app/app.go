@@ -128,7 +128,8 @@ type App struct {
 	gitWarned    bool
 	locked       bool // whether the command holds the lock of the managed folder
 	// interrupt is closed when an interruption is received while the command holds the lock (see lock), so that
-	// confirm can stop waiting for an answer; askedOff says that confirm has handled it.
+	// confirm can stop waiting for an answer; askedOff says that confirm cancelled the command, so that an
+	// interruption needs no warning.
 	interrupt chan struct{}
 	askedOff  bool
 }
@@ -1345,24 +1346,15 @@ func (a *App) confirm(plan playbook.Plan) error {
 			fmt.Fprintln(a.Stderr) // the end of the input: the next message goes on a line of its own
 		}
 	case <-a.interrupt: // nil (waits for ever) when the command does not hold the lock
-		a.askedOff = true
 		fmt.Fprintln(a.Stderr)
-	}
-	// A console read can end, empty, on the same interruption (on Windows) before it is seen above.
-	if a.interrupt != nil {
-		select {
-		case <-a.interrupt:
-			if !a.askedOff {
-				a.askedOff = true
-				answer = ""
-			}
-		default:
-		}
 	}
 	switch strings.ToLower(strings.TrimSpace(answer)) {
 	case "y", "yes":
 		return nil
 	}
+	// Nothing was changed, so an interruption needs no warning, even one received after the answer: on Windows, a
+	// console read ends, empty, on Ctrl+C before the interruption arrives.
+	a.askedOff = true
 	a.errorf("cancelled: nothing was changed.")
 	return errSilent
 }
