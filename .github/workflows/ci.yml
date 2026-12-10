@@ -41,6 +41,7 @@ concurrency:
 env:
   STATICCHECK_VERSION: v0.8.2
   GOVULNCHECK_VERSION: v1.10.0
+  PSSCRIPTANALYZER_VERSION: 1.25.0
 
 jobs:
   test:
@@ -91,3 +92,30 @@ jobs:
           go install golang.org/x/vuln/cmd/govulncheck@$GOVULNCHECK_VERSION
           govulncheck ./...
           GOOS=windows govulncheck ./...
+
+  # The Windows install script (scripts/aiplam-install.ps1), with real releases, in Windows PowerShell 5.1 and in
+  # PowerShell 7 (scripts/test-aiplam-install.ps1 puts back what it changes, so both run on the same runner).
+  windows-install:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: PSScriptAnalyzer
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -RequiredVersion $env:PSSCRIPTANALYZER_VERSION -Repository PSGallery `
+            -Scope CurrentUser -Force
+          Import-Module PSScriptAnalyzer -RequiredVersion $env:PSSCRIPTANALYZER_VERSION
+          $results = @('scripts/aiplam-install.ps1', 'scripts/test-aiplam-install.ps1' | ForEach-Object {
+              Invoke-ScriptAnalyzer -Path $_ -Severity Warning, Error
+            })
+          $results | Format-Table -AutoSize -Wrap ScriptName, Line, Severity, RuleName, Message
+          if ($results.Count -gt 0) { exit 1 }
+      - name: Scenarios in Windows PowerShell 5.1
+        shell: powershell
+        run: ./scripts/test-aiplam-install.ps1
+      - name: Scenarios in PowerShell 7
+        if: success() || failure()
+        shell: pwsh
+        run: ./scripts/test-aiplam-install.ps1

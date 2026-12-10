@@ -26,9 +26,10 @@
 # PLATFORMS lists the platforms of the archives, for scripts/check-dist.sh.
 # It downloads the draft's files, and only signs them if:
 #   - the tag v<version> points to the same commit in this clone and on GitHub (origin);
-#   - every archive and SHA256SUMS has a build provenance attestation made by the Release workflow of arxila/aiplam,
-#     on a GitHub-hosted runner, for that tag, from that commit;
-#   - scripts/check-dist.sh accepts them (exactly the expected files in each archive, and checksums that match).
+#   - every archive, the install script and SHA256SUMS have a build provenance attestation made by the Release
+#     workflow of arxila/aiplam, on a GitHub-hosted runner, for that tag, from that commit;
+#   - scripts/check-dist.sh accepts them (exactly the expected files, in the folder and in each archive, and checksums
+#     that match).
 # Then it signs SHA256SUMS into SHA256SUMS.asc, checks the signature, and uploads it to the draft. It does not
 # publish the release.
 
@@ -70,7 +71,7 @@ trap 'rm -rf "$DIR"' EXIT
 gh release download "$TAG" --repo $REPO --dir "$DIR"
 [ ! -e "$DIR/SHA256SUMS.asc" ] || { echo "sign-release: the draft $TAG is already signed" >&2; exit 1; }
 
-for file in "$DIR"/$BINARY-"$VERSION"-* "$DIR/SHA256SUMS"; do
+for file in "$DIR"/$BINARY-"$VERSION"-* "$DIR/$BINARY-install.ps1" "$DIR/SHA256SUMS"; do
 	echo "checking the attestation of $(basename "$file")"
 	gh attestation verify "$file" --repo $REPO --signer-workflow "$WORKFLOW" --source-ref "refs/tags/$TAG" \
 		--source-digest "$COMMIT" --deny-self-hosted-runners >/dev/null ||

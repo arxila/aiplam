@@ -52,9 +52,10 @@ vet:
 	GOOS=windows go vet ./...
 
 # Release archives: a .tar.gz (a .zip for Windows) per platform, holding the executable with the README and the license
-# files (which the Apache License requires to go with every copy), a SHA256SUMS file, and its detached signature
-# SHA256SUMS.asc. When HEAD is tagged, the tag must match the version. scripts/check-dist.sh then checks that the
-# archives hold exactly these files, and nothing of the machine that built them, and that SIGN_KEY signed SHA256SUMS.
+# files (which the Apache License requires to go with every copy), the Windows install script aiplam-install.ps1, a
+# SHA256SUMS file, and its detached signature SHA256SUMS.asc. When HEAD is tagged, the tag must match the version.
+# scripts/check-dist.sh then checks that the archives hold exactly these files, and nothing of the machine that built
+# them, and that SIGN_KEY signed SHA256SUMS.
 # They are built in $(DIST).new, which only replaces $(DIST) once all of that passed: a failed build leaves the previous
 # one as it was. A $(DIST).old without $(DIST) (a build stopped while replacing it) is the previous one: put back first.
 dist:
@@ -93,6 +94,8 @@ dist:
 		fi; \
 		rm $$dir/* && rmdir $$dir || exit 1; \
 	done
+	@cp scripts/$(BINARY)-install.ps1 $(DIST).new/$(BINARY)-install.ps1
+	@echo "copied $(BINARY)-install.ps1"
 	@cd $(DIST).new && { command -v sha256sum >/dev/null && sha256sum $(BINARY)-* || shasum -a 256 $(BINARY)-*; } \
 		> SHA256SUMS
 	@echo "written SHA256SUMS"

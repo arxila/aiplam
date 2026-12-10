@@ -23,14 +23,15 @@
 #   PLATFORMS='<os>/<arch> ...' scripts/check-dist.sh <dist folder> <binary name> <version> [<signing key fingerprint>]
 #
 # PLATFORMS lists the platforms there must be an archive for, and no other ('make dist' and 'make release-sign' give
-# the Makefile's). The folder must hold nothing else than the archives, SHA256SUMS and SHA256SUMS.asc.
+# the Makefile's). The folder must hold nothing else than the archives, the Windows install script
+# (aiplam-install.ps1, a regular file), SHA256SUMS and SHA256SUMS.asc.
 # Each archive (aiplam-<version>-<os>-<arch>.tar.gz, or .zip for Windows) must hold exactly its top folder, named like
 # the archive, with the executable (executable, in the .tar.gz), README.md, LICENSE.txt and NOTICE.txt: nothing else,
 # so no files of the building machine (macOS's "._*" and .DS_Store files), no agent files (AGENTS.md, CLAUDE.md,
 # .agents/, .claude/...), nothing from the repository. The .tar.gz archives must not record extended attributes, nor
 # anyone but root (uid 0) as an owner (it reads their headers with python3). SHA256SUMS must list exactly the
-# archives, with their checksums. With a signing key, SHA256SUMS.asc must be a good signature of SHA256SUMS made with
-# that key (not expired, nor revoked); without one, there must be no SHA256SUMS.asc.
+# archives and the install script, with their checksums. With a signing key, SHA256SUMS.asc must be a good signature
+# of SHA256SUMS made with that key (not expired, nor revoked); without one, there must be no SHA256SUMS.asc.
 
 set -eu
 
@@ -51,17 +52,20 @@ expected=$(for p in $PLATFORMS; do
 	[ "$os" = windows ] && ext=zip
 	echo "$BINARY-$VERSION-$os-$arch.$ext"
 done | sort)
-# Nothing else than the expected archives, SHA256SUMS and its signature: no other file can be published with them.
+# Nothing else than the expected archives, the install script, SHA256SUMS and its signature: no other file can be
+# published with them.
 # Python compares the names exactly (shell words would split a name with spaces into allowed ones).
 extra=$(python3 -I -c '
 import os, sys
 for name in sorted(set(os.listdir(sys.argv[1])) - set(sys.argv[2:])):
     print(repr(name))
-' "$DIST" $expected SHA256SUMS SHA256SUMS.asc)
+' "$DIST" $expected "$BINARY-install.ps1" SHA256SUMS SHA256SUMS.asc)
 [ -z "$extra" ] || fail "$DIST holds files that are not part of a release:$(printf '\n    %s' "$extra")"
 [ "$(printf '%s\n' $archives | sort)" = "$expected" ] ||
 	fail "the archives are not exactly one per platform:$(printf '\n    %s' $archives)" \
 		"(expected:$(printf '\n    %s' $expected))"
+script=$BINARY-install.ps1
+[ -f "$DIST/$script" ] && [ ! -L "$DIST/$script" ] || fail "$script is missing, or is not a regular file"
 
 for archive in $archives; do
 	file=$DIST/$archive
@@ -130,16 +134,17 @@ for m in members:
 	esac
 done
 
-# SHA256SUMS: one line per archive, each a SHA-256 checksum and a file name, and every checksum checked (--strict:
-# a line in another format fails, instead of being skipped).
+# SHA256SUMS: one line per archive and one for the install script, each a SHA-256 checksum and a file name, and every
+# checksum checked (--strict: a line in another format fails, instead of being skipped).
 malformed=$(awk 'NF != 2 || length($1) != 64 || $1 ~ /[^0-9a-f]/ { print NR }' "$DIST/SHA256SUMS")
 [ -z "$malformed" ] || fail "SHA256SUMS has lines that are not a checksum and a file name: $(echo $malformed)"
 listed=$(awk '{ sub(/^\*/, "", $2); print $2 }' "$DIST/SHA256SUMS" | sort)
-[ "$listed" = "$(printf '%s\n' $archives | sort)" ] || fail "SHA256SUMS does not list exactly the archives"
+[ "$listed" = "$(printf '%s\n' $archives "$script" | sort)" ] ||
+	fail "SHA256SUMS does not list exactly the archives and $script"
 if command -v sha256sum >/dev/null; then
-	(cd "$DIST" && sha256sum -c --quiet --strict SHA256SUMS) || fail "SHA256SUMS does not match the archives"
+	(cd "$DIST" && sha256sum -c --quiet --strict SHA256SUMS) || fail "SHA256SUMS does not match the files"
 else
-	(cd "$DIST" && shasum -a 256 -c --quiet --strict SHA256SUMS) || fail "SHA256SUMS does not match the archives"
+	(cd "$DIST" && shasum -a 256 -c --quiet --strict SHA256SUMS) || fail "SHA256SUMS does not match the files"
 fi
 
 # SHA256SUMS.asc: a good signature (GOODSIG, which gpg does not report for a bad signature, nor for one made with an
