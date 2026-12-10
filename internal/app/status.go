@@ -217,9 +217,8 @@ func (a *App) cmdStatus(args []string) error {
 	update := func(act playbook.Action) string {
 		return a.withProfile(st, act.Profile, "update "+shellArg(runtime.GOOS, act.ID))
 	}
-	pending := map[[2]string]bool{} // the playbooks (profile, id) with something to update
+	pending := map[[2]string]bool{} // the playbooks (profile, id) that update would change
 	for _, c := range plan.Conflicts() {
-		pending[[2]string{c.Profile, c.ID}] = true
 		problem("'%s' would be refused: %s", update(c), a.conflictText(c))
 	}
 	for _, act := range plan.Changes() {
@@ -339,7 +338,8 @@ func (a *App) cmdStatus(args []string) error {
 	if attention > 0 {
 		text := fmt.Sprintf("%d item(s) need attention; see the warnings above.", attention)
 		a.printf("\n%s\n", a.paintOut(styleAttention, text))
-		if len(pending) > 1 {
+		// update --all refuses everything while a link would be refused, so it is suggested only without conflicts.
+		if len(pending) > 1 && len(plan.Conflicts()) == 0 {
 			a.hintf("'%s' updates the %d playbooks at once.", a.hint("update --all"), len(pending))
 		}
 		return errSilent

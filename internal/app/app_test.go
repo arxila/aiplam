@@ -616,6 +616,22 @@ func TestUpdateAll(t *testing.T) {
 	e.assertLink(filepath.Join(e.home, ".claude", "skills", "c-2"), filepath.Join(c, "skills", "c-2"))
 	e.mustRun(ExitOK, "status")
 
+	// A link that would be refused stops update --all altogether, so status does not suggest it then.
+	e.skill(filepath.Join(a, "skills"), "a-9")
+	e.skill(filepath.Join(b, "skills"), "b-9")
+	e.skill(filepath.Join(c, "skills"), "c-9")
+	e.skill(e.homeSkills(), "a-9") // a copy in the way
+	code, sOut, sErr := e.run("status")
+	if code != ExitFailure || !contains(sOut+sErr, "would be refused") || contains(sOut+sErr, "update --all") {
+		t.Fatalf("exit %d:\n%s%s", code, sOut, sErr)
+	}
+	for _, path := range []string{filepath.Join(e.homeSkills(), "a-9"), filepath.Join(a, "skills", "a-9"),
+		filepath.Join(b, "skills", "b-9"), filepath.Join(c, "skills", "c-9")} {
+		if err := os.RemoveAll(path); err != nil {
+			t.Fatal(err)
+		}
+	}
+
 	// Only the profiles given; a profile not enabled has nothing to update.
 	e.skill(filepath.Join(a, "skills"), "a-3")
 	e.skill(filepath.Join(c, "skills"), "c-3")
