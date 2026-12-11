@@ -127,6 +127,12 @@ function Get-ReleaseFolder([string] $Version, [string] $Name) {
     return $folder
 }
 
+# Expand-Archive (and Get-FileHash) are not used: see the PSModulePath scenario.
+function Expand-Zip([string] $Path, [string] $Destination) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($Path, $Destination)
+}
+
 function Copy-Folder([string] $Source, [string] $Name) {
     $folder = Join-Path $Root $Name
     Copy-Item -LiteralPath $Source -Destination $folder -Recurse
@@ -158,11 +164,14 @@ try {
     Assert (Test-Path -LiteralPath $Copy) 'the script is kept in the folder'
     $time = (Get-Item -LiteralPath $Exe).LastWriteTimeUtc
 
-    Write-Scenario "Same version again"
+    Write-Scenario "Same version again, with an executable left by an earlier upgrade"
+    $leftover = "$Exe.old"
+    [System.IO.File]::WriteAllText($leftover, 'replaced')
     $r = Invoke-Installer @('-Version', $Old)
     Assert ($r.Code -eq 0) 'exit code 0'
     Assert ($r.Output -match 'up to date') 'says up to date'
     Assert ((Get-Item -LiteralPath $Exe).LastWriteTimeUtc -eq $time) 'the executable was not rewritten'
+    Assert (-not (Test-Path -LiteralPath $leftover)) 'the replaced executable is removed'
     Assert ((Get-PathEntryCount $Dir) -eq 1) 'the user PATH still holds the folder once'
 
     Write-Scenario 'Upgrade to the latest release'
@@ -206,7 +215,10 @@ try {
 
     Write-Scenario 'A changed SHA256SUMS is refused'
     $badSums = Copy-Folder $badZip 'from-bad-sums'
-    $hash = (Get-FileHash -LiteralPath (Join-Path $badSums $zipName) -Algorithm SHA256).Hash.ToLowerInvariant()
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    $hash = [System.BitConverter]::ToString($sha256.ComputeHash(
+            [System.IO.File]::ReadAllBytes((Join-Path $badSums $zipName)))).Replace('-', '').ToLowerInvariant()
+    $sha256.Dispose()
     $sums = Join-Path $badSums 'SHA256SUMS'
     $lines = @(Get-Content -LiteralPath $sums | ForEach-Object {
             if ($_ -match " \*?$([regex]::Escape($zipName))$") { "$hash  $zipName" } else { $_ }
@@ -218,8 +230,44 @@ try {
     Assert ((Get-ExeVersion) -eq $Middle -and (Get-Item -LiteralPath $Exe).LastWriteTimeUtc -eq $time) `
         'the installation is untouched'
 
+    # TEMP in a folder with a long name, with spaces and non-ASCII letters (in char codes, as Windows PowerShell 5.1
+    # reads this file as ANSI): there, the socket path of gpg's agent is too long for Git for Windows' gpg.
+    Write-Scenario 'Downgrade with TEMP in a folder with a long name, with spaces and non-ASCII letters'
+    $savedTemp = $env:TEMP, $env:TMP
+    $env:TEMP = Join-Path $Root ("temp $([char]0xF1) $([char]0x20AC) " + ('x' * 80))
+    $env:TMP = $env:TEMP
+    New-Item -ItemType Directory -Path $env:TEMP | Out-Null
+    try {
+        $r = Invoke-Installer @('-From', $original, '-Version', $Old)
+    } finally {
+        $env:TEMP, $env:TMP = $savedTemp
+    }
+    Assert ($r.Code -eq 0) 'exit code 0'
+    Assert ($r.Output -match 'Signature of SHA256SUMS checked') 'the signature was checked'
+    Assert ((Get-ExeVersion) -eq $Old) "aiplam --version says $Old"
+
+    # Windows PowerShell 5.1 started from PowerShell 7 inherits its PSModulePath, whose modules it cannot load (such as
+    # the one of Get-FileHash and the one of Expand-Archive, which this script does not use for that reason).
+    $pwshModules = Join-Path $env:ProgramFiles 'PowerShell\7\Modules'
+    if ($PSVersionTable.PSEdition -eq 'Desktop' -and (Test-Path -LiteralPath $pwshModules)) {
+        Write-Scenario "Upgrade with PowerShell 7's modules first in PSModulePath"
+        $savedModulePath = $env:PSModulePath
+        $env:PSModulePath = "$pwshModules;$env:PSModulePath"
+        try {
+            $r = Invoke-Installer @('-From', $good)
+        } finally {
+            $env:PSModulePath = $savedModulePath
+        }
+    } else {
+        Write-Scenario "Upgrade back to $Middle"
+        $r = Invoke-Installer @('-From', $good)
+    }
+    Assert ($r.Code -eq 0) 'exit code 0'
+    Assert ($r.Output -match "SHA-256 of aiplam-$Middle-windows-$Arch\.zip checked") 'the SHA-256 was checked'
+    Assert ((Get-ExeVersion) -eq $Middle) "aiplam --version says $Middle"
+
     Write-Scenario 'Another copy, not made with winget, comes first in the PATH'
-    Expand-Archive -LiteralPath (Join-Path $original "aiplam-$Old-windows-$Arch.zip") -DestinationPath $Root
+    Expand-Zip (Join-Path $original "aiplam-$Old-windows-$Arch.zip") $Root
     $otherDir = Join-Path $Root "aiplam-$Old-windows-$Arch"
     $otherExe = Join-Path $otherDir 'aiplam.exe'
     $before = Get-UserPath
@@ -289,7 +337,7 @@ try {
     Assert ((Get-PathEntryCount $Dir) -eq 0) 'the folder is no longer in the user PATH'
 
     Write-Scenario 'Install next to a newer installation made with winget, which comes first in the PATH'
-    Expand-Archive -LiteralPath (Join-Path $good "aiplam-$Middle-windows-$Arch.zip") -DestinationPath $Root
+    Expand-Zip (Join-Path $good "aiplam-$Middle-windows-$Arch.zip") $Root
     New-Item -ItemType Directory -Path (Split-Path $WingetDir) -Force | Out-Null
     Move-Item -LiteralPath (Join-Path $Root "aiplam-$Middle-windows-$Arch") -Destination $WingetDir
     $wingetExe = Join-Path $WingetDir 'aiplam.exe'

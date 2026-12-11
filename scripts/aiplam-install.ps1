@@ -331,7 +331,16 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
     # Removes what this script installed: the executable (and leftovers of upgrades), the copy of the script, the PATH
     # entry and the uninstall key. Other files in the folder are left, with the folder.
     function Remove-Installation {
-        foreach ($name in 'aiplam.exe', 'aiplam.exe.new', 'aiplam-install.ps1') {
+        # The executable first: while aiplam runs, it cannot be removed, and then nothing is.
+        if (Test-Path -LiteralPath $Exe) {
+            try {
+                Remove-Item -LiteralPath $Exe -Force
+            } catch {
+                throw "$Exe cannot be removed, probably because aiplam is running: close it and run this again " +
+                '(nothing was uninstalled)'
+            }
+        }
+        foreach ($name in 'aiplam.exe.new', 'aiplam-install.ps1') {
             $path = Join-Path $InstallDir $name
             if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
         }
@@ -369,10 +378,21 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         return $found
     }
 
+    # gpg.exe: in the PATH, in Git for Windows (usr\bin, next to the cmd or bin folder of the git.exe in the PATH, for
+    # an installation for the current user too), or in the usual folders of Git for Windows and Gpg4win.
     function Find-Gpg {
         $command = Get-Command gpg -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($command) { return $command.Path }
         $candidates = @()
+        $git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($git) {
+            # <Git>\cmd\git.exe or <Git>\bin\git.exe, and <Git>\mingw64\bin\git.exe.
+            $folder = Split-Path $git.Path
+            foreach ($level in 1, 2) {
+                $folder = Split-Path $folder
+                if ($folder) { $candidates += Join-Path $folder 'usr\bin\gpg.exe' }
+            }
+        }
         if ($env:ProgramFiles) {
             $candidates += Join-Path $env:ProgramFiles 'Git\usr\bin\gpg.exe'
             $candidates += Join-Path $env:ProgramFiles 'GnuPG\bin\gpg.exe'
@@ -403,12 +423,18 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         [System.IO.File]::WriteAllText($keyFile, $ReleaseKey.Replace("`r`n", "`n"))
         try {
             # gpg runs in the folder, with paths relative to it: Git for Windows' gpg (an MSYS program) takes C:/... for
-            # a relative path, and Gpg4win's does not know /c/....
-            $import = Invoke-Program $gpg @('--homedir', 'gnupg', '--batch', '--quiet', '--import',
-                'arxila-release-key.asc') -WorkingDirectory $Folder
-            if ($import.Code -ne 0) { throw "gpg cannot import the release key: $($import.Errors.Trim())" }
-            $verify = Invoke-Program $gpg @('--homedir', 'gnupg', '--batch', '--status-fd', '1', '--verify',
-                'SHA256SUMS.asc', 'SHA256SUMS') -WorkingDirectory $Folder
+            # a relative path, and Gpg4win's does not know /c/.... Without its agent, which importing a public key and
+            # verifying do not need. After importing, gpg still asks for an agent, and fails (exit code 2) when the
+            # agent's socket path, in the folder, is too long for a Unix socket (Git for Windows' gpg, in a long TEMP):
+            # the key is imported anyway, which IMPORT_OK says.
+            $import = Invoke-Program $gpg @('--homedir', 'gnupg', '--no-autostart', '--batch', '--quiet',
+                '--status-fd', '1', '--import', 'arxila-release-key.asc') -WorkingDirectory $Folder
+            $imported = @($import.Output -split "`r?`n" | Where-Object {
+                    $_ -match '^\[GNUPG:\] IMPORT_OK ' -and ($_ -split ' ')[-1] -eq $Fingerprint
+                })
+            if ($imported.Count -eq 0) { throw "gpg cannot import the release key: $($import.Errors.Trim())" }
+            $verify = Invoke-Program $gpg @('--homedir', 'gnupg', '--no-autostart', '--batch', '--status-fd', '1',
+                '--verify', 'SHA256SUMS.asc', 'SHA256SUMS') -WorkingDirectory $Folder
             # VALIDSIG's last field is the fingerprint of the primary key: the release key, and nothing else.
             $valid = @($verify.Output -split "`r?`n" | Where-Object {
                     $_ -match '^\[GNUPG:\] VALIDSIG ' -and ($_ -split ' ')[-1] -eq $Fingerprint
@@ -426,6 +452,32 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         Write-Step "Signature of SHA256SUMS checked: Arxila release key $Fingerprint."
     }
 
+    # Get-FileHash and Expand-Archive come from modules that Windows PowerShell 5.1 cannot load when started from
+    # PowerShell 7 (it inherits PowerShell 7's PSModulePath, whose modules come first): .NET does the same, except in
+    # Constrained Language Mode, where only the cmdlets can be used.
+    function Get-Sha256([string] $Path) {
+        if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+            return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+        }
+        $stream = [System.IO.File]::OpenRead($Path)
+        $sha256 = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            return [System.BitConverter]::ToString($sha256.ComputeHash($stream)).Replace('-', '')
+        } finally {
+            $sha256.Dispose()
+            $stream.Dispose()
+        }
+    }
+
+    function Expand-Zip([string] $Path, [string] $Destination) {
+        if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
+            Expand-Archive -LiteralPath $Path -DestinationPath $Destination
+            return
+        }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($Path, $Destination)
+    }
+
     # Checks the archive's SHA-256 against its single line in SHA256SUMS.
     function Test-Checksum([string] $Folder, [string] $Name) {
         $lines = @(Get-Content -LiteralPath (Join-Path $Folder 'SHA256SUMS') | Where-Object {
@@ -433,7 +485,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
             })
         if ($lines.Count -ne 1) { throw "SHA256SUMS has $($lines.Count) lines for $Name, instead of one" }
         $expected = ($lines[0] -split ' ', 2)[0]
-        $actual = (Get-FileHash -LiteralPath (Join-Path $Folder $Name) -Algorithm SHA256).Hash
+        $actual = Get-Sha256 (Join-Path $Folder $Name)
         if ($actual -ine $expected) {
             throw "the SHA-256 of $Name does not match SHA256SUMS: the download may have been tampered with, and " +
             'nothing was installed'
@@ -488,7 +540,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
             Test-Checksum $work "$name.zip"
 
             $expanded = Join-Path $work 'expanded'
-            Expand-Archive -LiteralPath (Join-Path $work "$name.zip") -DestinationPath $expanded
+            Expand-Zip (Join-Path $work "$name.zip") $expanded
             $new = Join-Path $expanded "$name\aiplam.exe"
             if (-not (Test-Path -LiteralPath $new -PathType Leaf)) { throw "$name.zip does not hold $name\aiplam.exe" }
 
@@ -514,8 +566,10 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         }
     }
 
-    # Makes the installation complete: the copy of the script, the PATH entry and the uninstall key.
+    # Makes the installation complete: the copy of the script, the PATH entry and the uninstall key; and removes the
+    # executables that earlier upgrades replaced, also on a run that installs nothing.
     function Complete-Installation([string] $InstalledVersion) {
+        Remove-ReplacedExecutable
         Save-ScriptCopy
         if (Set-UserPath $true) { Write-Step "Added $InstallDir to your PATH." }
         Register-Installation $InstalledVersion
