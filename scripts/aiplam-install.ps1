@@ -560,7 +560,6 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
                 if ($old) { Move-Item -LiteralPath $old -Destination $Exe -Force }
                 throw
             }
-            Remove-ReplacedExecutable
         } finally {
             Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
         }
