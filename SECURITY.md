@@ -76,9 +76,10 @@ updates and security patches.
 
 ## Verifying downloads
 
-Each [GitHub release][releases] includes a `SHA256SUMS` file with the checksums of its archives, and `SHA256SUMS.asc`,
-its signature with the GPG key of Arxila releases (`releases@arxila.io`), whose fingerprint is published at the
-[Arxila organization repository][gpg-keys]. To verify an archive you downloaded, get the key once:
+Each [GitHub release][releases] includes a `SHA256SUMS` file with the checksums of its archives and of the Windows
+install script (`aiplam-install.ps1`), and `SHA256SUMS.asc`, its signature with the GPG key of Arxila releases
+(`releases@arxila.io`), whose fingerprint is published at the [Arxila organization repository][gpg-keys]. To verify
+an archive you downloaded, get the key once:
 
 ```bash
 gpg --keyserver keys.openpgp.org --recv-keys 49E0B07D4209B610E1CA35ECF2E549DCAE5A5AB4
@@ -100,13 +101,21 @@ in PowerShell with the archive's line in `SHA256SUMS`):
 sha256sum -c --ignore-missing SHA256SUMS
 ```
 
-The archives and `SHA256SUMS` are built by aiplam's [release workflow][release-workflow] on GitHub Actions, which
-also attests their build provenance: where and from which commit each file was built. With the
-[GitHub CLI](https://cli.github.com), you can check it too: it confirms that an archive was built by that workflow,
-and shows the tag and commit it was built from:
+The Windows install script makes these checks itself before installing anything. It carries the release key, and
+checks `SHA256SUMS.asc` with it, with `gpg` and a temporary keyring of its own: it accepts only a good signature made
+with the key `49E0B07D4209B610E1CA35ECF2E549DCAE5A5AB4`. Then it checks the archive against its line in `SHA256SUMS`.
+Without `gpg`, it refuses to install, unless it is run with `-SkipSignature`: then it checks only the archive's
+checksum, which comes from the same place as the archive, so it detects a damaged download, not a changed one. To
+check the script itself before running it, download it with `SHA256SUMS` and `SHA256SUMS.asc`, and verify it as
+above.
+
+The archives, the install script and `SHA256SUMS` are built by aiplam's [release workflow][release-workflow] on
+GitHub Actions, which also attests their build provenance: where and from which commit each file was built. With the
+[GitHub CLI](https://cli.github.com), you can check it too: it confirms that a file was built by that workflow, and
+shows the tag and commit it was built from:
 
 ```bash
-gh attestation verify <archive> --repo arxila/aiplam --signer-workflow arxila/aiplam/.github/workflows/release.yml
+gh attestation verify <file> --repo arxila/aiplam --signer-workflow arxila/aiplam/.github/workflows/release.yml
 ```
 
 [security-email]: mailto:security@arxila.io

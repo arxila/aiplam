@@ -67,7 +67,8 @@ gh run watch $(gh run list --workflow release.yml --limit 1 --json databaseId --
 ```
 
 It builds the archives (`make SIGN_KEY= dist`), attests their build provenance, and creates a **draft** release
-`vX.Y.Z` with the six archives and `SHA256SUMS`. If it fails, nothing is published.
+`vX.Y.Z` with the six archives, the Windows install script (`aiplam-install.ps1`) and `SHA256SUMS`. If it fails,
+nothing is published.
 
 ## 5. Sign the draft
 
@@ -81,7 +82,8 @@ the tag, from the commit the local tag points to) and the archives' contents, an
 
 ## 6. Publish
 
-Write the release notes in `$W/notes.md` (what changed, and how to install), and publish:
+Write the release notes in `$W/notes.md` (what changed, and how to install: Homebrew, and on Windows the install
+script, `irm https://github.com/arxila/aiplam/releases/latest/download/aiplam-install.ps1 | iex`), and publish:
 
 ```bash
 gh release edit v$V --notes-file $W/notes.md --draft=false
