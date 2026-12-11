@@ -570,9 +570,10 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
             }
             if ($null -ne $comparison -and $comparison -ge 0) {
                 $relation = if ($comparison -eq 0) { 'the same version as' } else { 'newer than' }
+                # Not Installed apps: winget's entry there has the same name and publisher as this script's.
                 Write-Warn ("$theirs is also installed with winget, in $where, $relation ${ours}: keeping only " +
-                    "winget's is recommended. To uninstall this script's, remove aiplam in Windows' Settings > Apps " +
-                    '> Installed apps, or run this script with -Uninstall.')
+                    "winget's is recommended. To uninstall this script's: powershell -NoProfile -ExecutionPolicy " +
+                    "Bypass -File `"$ScriptCopy`" -Uninstall")
             } elseif ($null -ne $comparison) {
                 Write-Warn "an older $theirs is also installed with winget, in $where, besides ${ours}."
             } else {

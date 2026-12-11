@@ -308,7 +308,8 @@ try {
     $middleText = [regex]::Escape($Middle)
     Assert ($r.Output -match "aiplam $middleText is also installed with winget, in $wingetAt, newer than") `
         "reports winget's installation, with its version and folder, as newer"
-    Assert ($r.Output -match "keeping only winget's is recommended" -and $r.Output -match '-Uninstall') `
+    Assert ($r.Output -match "keeping only winget's is recommended" -and
+        $r.Output -match "-File `"$([regex]::Escape($Copy))`" -Uninstall") `
         "recommends uninstalling this script's, and says how"
     Assert ($r.Output -match "runs winget's aiplam $([regex]::Escape($Middle)) \($([regex]::Escape($wingetExe))\)") `
         "says 'aiplam' runs winget's"

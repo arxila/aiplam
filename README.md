@@ -74,7 +74,7 @@ irm https://github.com/arxila/aiplam/releases/latest/download/aiplam-install.ps1
   [Git for Windows](https://gitforwindows.org) includes, as does [Gpg4win](https://gpg4win.org): without it, the
   script refuses, unless it is given `-SkipSignature` (then it checks only the checksum, and says so).
 - Run again, it upgrades aiplam to the latest release, or says it is up to date.
-- It never touches a copy of aiplam installed otherwise. If aiplam is also installed with
+- It never touches a copy of aiplam outside its folder. If aiplam is also installed with
   [winget](https://learn.microsoft.com/windows/package-manager/winget/) (a package is on its way), it says so, with
   that copy's version and folder, and recommends keeping only winget's when that is the same version or newer. It
   also says which copy `aiplam` runs when another one comes first in your `PATH`.
@@ -112,7 +112,7 @@ Other ways to install it:
 
 - **From the [releases](https://github.com/arxila/aiplam/releases):** download the archive for your system, and put
   `aiplam` (or `aiplam.exe`) in your `PATH`; on Windows, the script's folder, `%LOCALAPPDATA%\Programs\aiplam`, needs
-  no administrator rights, and is added to the `PATH` in Settings > System > About > Advanced system settings >
+  no administrator rights; add it to your `PATH` in Settings > System > About > Advanced system settings >
   Environment Variables. `SHA256SUMS` holds the archives' checksums, signed in `SHA256SUMS.asc`
   (see [Verifying downloads](SECURITY.md#verifying-downloads)). On macOS, the executable is not signed with an Apple
   certificate, so a copy downloaded with a browser is blocked: remove the mark from the archive before extracting it,
