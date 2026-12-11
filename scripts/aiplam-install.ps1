@@ -139,9 +139,10 @@ DFDXw++wcMgzFkpLJDxalgQ84X1C6g==
 
     # Runs a program, without a console window of its own, and returns its exit code and output. Its output is not
     # passed through PowerShell's streams, where Windows PowerShell 5.1 turns error output into errors.
-    function Invoke-Program([string] $Path, [string[]] $Arguments) {
+    function Invoke-Program([string] $Path, [string[]] $Arguments, [string] $WorkingDirectory) {
         $info = New-Object System.Diagnostics.ProcessStartInfo
         $info.FileName = $Path
+        if ($WorkingDirectory) { $info.WorkingDirectory = $WorkingDirectory }
         $info.Arguments = ($Arguments | ForEach-Object {
                 '"' + (($_ -replace '(\\*)"', '$1$1\"') -replace '(\\+)$', '$1$1') + '"'
             }) -join ' '
@@ -381,8 +382,6 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         return $null
     }
 
-    # gpg takes paths with forward slashes, whether it is Gpg4win's or Git for Windows' (an MSYS program).
-    function ConvertTo-GpgPath([string] $Path) { $Path -replace '\\', '/' }
 
     # Checks that SHA256SUMS.asc is a good signature of SHA256SUMS, made with the Arxila release key, in a keyring of
     # its own (the user's is never used).
@@ -401,12 +400,13 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         $keyFile = Join-Path $Folder 'arxila-release-key.asc'
         [System.IO.File]::WriteAllText($keyFile, $ReleaseKey.Replace("`r`n", "`n"))
         try {
-            $import = Invoke-Program $gpg @('--homedir', (ConvertTo-GpgPath $gpgHome), '--batch', '--quiet', '--import',
-                (ConvertTo-GpgPath $keyFile))
+            # gpg runs in the folder, with paths relative to it: Git for Windows' gpg (an MSYS program) takes C:/... for
+            # a relative path, and Gpg4win's does not know /c/....
+            $import = Invoke-Program $gpg @('--homedir', 'gnupg', '--batch', '--quiet', '--import',
+                'arxila-release-key.asc') -WorkingDirectory $Folder
             if ($import.Code -ne 0) { throw "gpg cannot import the release key: $($import.Errors.Trim())" }
-            $verify = Invoke-Program $gpg @('--homedir', (ConvertTo-GpgPath $gpgHome), '--batch', '--status-fd', '1',
-                '--verify', (ConvertTo-GpgPath (Join-Path $Folder 'SHA256SUMS.asc')),
-                (ConvertTo-GpgPath (Join-Path $Folder 'SHA256SUMS')))
+            $verify = Invoke-Program $gpg @('--homedir', 'gnupg', '--batch', '--status-fd', '1', '--verify',
+                'SHA256SUMS.asc', 'SHA256SUMS') -WorkingDirectory $Folder
             # VALIDSIG's last field is the fingerprint of the primary key: the release key, and nothing else.
             $valid = @($verify.Output -split "`r?`n" | Where-Object {
                     $_ -match '^\[GNUPG:\] VALIDSIG ' -and ($_ -split ' ')[-1] -eq $Fingerprint
@@ -418,7 +418,7 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
         } finally {
             $gpgconf = Join-Path (Split-Path $gpg) 'gpgconf.exe'
             if (Test-Path -LiteralPath $gpgconf -PathType Leaf) {
-                [void] (Invoke-Program $gpgconf @('--homedir', (ConvertTo-GpgPath $gpgHome), '--kill', 'all'))
+                [void] (Invoke-Program $gpgconf @('--homedir', 'gnupg', '--kill', 'all') -WorkingDirectory $Folder)
             }
         }
         Write-Step "Signature of SHA256SUMS checked: Arxila release key $Fingerprint."
