@@ -175,7 +175,10 @@ try {
     Assert ($null -ne $latest -and [version] ($latest -replace '-.*') -ge [version] $Middle) `
         "the latest ($latest) is $Middle or later"
     Assert ((Get-KeyValue 'DisplayVersion') -eq $latest) 'the uninstall key says the latest'
-    Assert (@(Get-ChildItem -LiteralPath $Dir -Filter 'aiplam.exe.*').Count -eq 0) 'no replaced executable is left'
+    # Matched with -like: -Filter 'aiplam.exe.*' also matches aiplam.exe itself (Windows' own matching).
+    $leftovers = @(Get-ChildItem -LiteralPath $Dir -Force | Where-Object { $_.Name -like 'aiplam.exe.*' } |
+            ForEach-Object { $_.Name })
+    Assert ($leftovers.Count -eq 0) "no replaced executable is left ($($leftovers -join ', '))"
 
     Write-Scenario "Downgrade to $Old with -Version"
     $r = Invoke-Installer @('-Version', $Old)

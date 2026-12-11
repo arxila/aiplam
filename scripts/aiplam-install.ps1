@@ -345,7 +345,9 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
 
     # Removes the executables that earlier upgrades replaced (one still running is removed by a later run).
     function Remove-ReplacedExecutable {
-        $olds = @(Get-ChildItem -LiteralPath $InstallDir -Filter 'aiplam.exe.old*' -Force -ErrorAction SilentlyContinue)
+        # Matched with -like, not -Filter: Windows' own matching also takes short (8.3) names and other quirks.
+        $olds = @(Get-ChildItem -LiteralPath $InstallDir -Force -ErrorAction SilentlyContinue |
+                Where-Object { -not $_.PSIsContainer -and $_.Name -like 'aiplam.exe.old*' })
         foreach ($old in $olds) {
             Remove-Item -LiteralPath $old.FullName -Force -ErrorAction SilentlyContinue
         }
