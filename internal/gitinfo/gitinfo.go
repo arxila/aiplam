@@ -171,7 +171,7 @@ var ErrNotFound = errors.New("git was not found in the PATH")
 // message (its first line), or how it failed.
 func (r *Reader) command(folder, stdin string, args ...string) ([]byte, error) {
 	cmd := exec.Command(r.git, append([]string{"-C", folder}, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = environment()
 	cmd.Stdin = strings.NewReader(stdin)
 	var out, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &stderr
@@ -182,6 +182,30 @@ func (r *Reader) command(folder, stdin string, args ...string) ([]byte, error) {
 		}
 	}
 	return out.Bytes(), err
+}
+
+// repositoryVariables are the variables that choose the repository git works on, instead of the folder given with -C
+// (those of 'git rev-parse --local-env-vars', except the configuration ones): set by a git hook (GIT_INDEX_FILE), by
+// tools such as vcsh (GIT_DIR, GIT_WORK_TREE), or by hand, they would make git read another repository.
+var repositoryVariables = []string{"GIT_DIR", "GIT_WORK_TREE", "GIT_IMPLICIT_WORK_TREE", "GIT_INDEX_FILE",
+	"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_COMMON_DIR", "GIT_GRAFT_FILE",
+	"GIT_NO_REPLACE_OBJECTS", "GIT_REPLACE_REF_BASE", "GIT_SHALLOW_FILE", "GIT_PREFIX", "GIT_NAMESPACE"}
+
+// environment returns the environment git runs with: this process's, without repositoryVariables, for read-only
+// inspection (no optional locks, such as refreshing the index) and never prompting.
+func environment() []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		kept := true
+		for _, v := range repositoryVariables {
+			kept = kept && !strings.EqualFold(name, v) // Windows ignores the case of names
+		}
+		if kept {
+			env = append(env, kv)
+		}
+	}
+	return append(env, "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
 }
 
 // gitError is a failure of git, with its message.
@@ -195,8 +219,7 @@ func (e *gitError) Unwrap() error { return e.err }
 
 func (r *Reader) run(folder string, args ...string) (string, bool) {
 	cmd := exec.Command(r.git, append([]string{"-C", folder}, args...)...)
-	// Read-only inspection: avoid taking optional locks (for example, refreshing the index).
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
+	cmd.Env = environment()
 	out, err := cmd.Output()
 	if err != nil {
 		return "", false

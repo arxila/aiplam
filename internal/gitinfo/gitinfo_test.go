@@ -136,6 +136,28 @@ func TestRead(t *testing.T) {
 	}
 }
 
+// TestRepositoryVariables checks that variables choosing another repository, as a git hook or vcsh sets them, are
+// not used: the version and the ignored files are those of the folder given.
+func TestRepositoryVariables(t *testing.T) {
+	r, other, otherGit := repo(t)
+	otherGit("tag", "v9.9.9")
+	if err := os.WriteFile(filepath.Join(other, ".gitignore"), []byte("x\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, dir, git := repo(t)
+	git("tag", "v1.0.0")
+	t.Setenv("GIT_DIR", filepath.Join(other, ".git"))
+	t.Setenv("GIT_WORK_TREE", other)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(other, ".git", "index"))
+	if v := r.Read(dir); v.String() != "v1.0.0" {
+		t.Errorf("version: %s", v)
+	}
+	unignored, _, err := r.Unignored(dir, []string{filepath.Join(dir, "x")})
+	if err != nil || len(unignored) != 1 {
+		t.Errorf("unignored: %v, %v", unignored, err)
+	}
+}
+
 func TestReadOutsideRepositories(t *testing.T) {
 	r, dir, _ := repo(t)
 
