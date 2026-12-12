@@ -684,6 +684,28 @@ func TestProfileTargetLists(t *testing.T) {
 	}
 }
 
+// TestProfileTargetsAsStrings checks that target folders that YAML would read as something else (null, a number, a
+// boolean) are written so that they are read back as the same folders, alone or in a list.
+func TestProfileTargetsAsStrings(t *testing.T) {
+	managed := fsutil.Canonical(t.TempDir())
+	for _, targets := range []Targets{
+		{{"skills", "null"}}, {{"skills", "~"}}, {{"skills", "true"}}, {{"skills", "1.5"}},
+		{{"skills", ".a"}, {"skills", "null"}, {"rules", "yes"}},
+	} {
+		prof := &Profile{Name: "default", Agent: CustomAgent, Targets: targets}
+		if err := SaveProfile(managed, prof); err != nil {
+			t.Fatal(err)
+		}
+		got, err := LoadProfile(managed, "default")
+		if err != nil {
+			t.Fatalf("%v: %v", targets, err)
+		}
+		if !got.Targets.Same(targets) || len(got.Targets) != len(targets) {
+			t.Errorf("%v read back as %v", targets, got.Targets)
+		}
+	}
+}
+
 // TestSame checks when two profiles say the same, however they are written.
 func TestSame(t *testing.T) {
 	base := func() *Profile {

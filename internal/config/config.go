@@ -88,19 +88,21 @@ type Target struct {
 type Targets []Target
 
 // MarshalYAML writes the targets as a mapping, in order: each kind once, with its folder, or the list of its folders
-// when it has several.
+// when it has several. Kinds and folders are strings, quoted when YAML would read them otherwise (a folder named
+// null, for example).
 func (t Targets) MarshalYAML() (any, error) {
+	str := func(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s} }
 	node := &yaml.Node{Kind: yaml.MappingNode}
 	for _, kind := range t.Kinds() {
 		folders := t.Folders(kind)
-		value := &yaml.Node{Kind: yaml.ScalarNode, Value: folders[0]}
+		value := str(folders[0])
 		if len(folders) > 1 {
 			value = &yaml.Node{Kind: yaml.SequenceNode, Style: yaml.FlowStyle}
 			for _, f := range folders {
-				value.Content = append(value.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: f})
+				value.Content = append(value.Content, str(f))
 			}
 		}
-		node.Content = append(node.Content, &yaml.Node{Kind: yaml.ScalarNode, Value: kind}, value)
+		node.Content = append(node.Content, str(kind), value)
 	}
 	return node, nil
 }
