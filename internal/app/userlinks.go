@@ -132,6 +132,17 @@ func (a *App) counterparts(folder string) []string {
 	return dirs
 }
 
+// sameDir reports whether two folders are the same: the same path, or the same folder on disk, however it is reached
+// (through a folder link, or in another case where the file system ignores it).
+func sameDir(a, b string) bool {
+	if fsutil.SamePath(a, b) {
+		return true
+	}
+	ia, errA := os.Stat(a)
+	ib, errB := os.Stat(b)
+	return errA == nil && errB == nil && os.SameFile(ia, ib)
+}
+
 // duplicates returns, for each of links (links of the managed folder, made or to be made, in target folders of
 // profiles), the links of the user managed folder (see userLinks) with the same name in a counterpart folder.
 func (a *App) duplicates(links []string, profiles []*profileState) []duplicate {
@@ -158,7 +169,7 @@ func (a *App) duplicates(links []string, profiles []*profileState) []duplicate {
 		seen := map[string]bool{}
 		for _, dir := range a.counterparts(folder) {
 			for userDir, uls := range user {
-				if !fsutil.SamePath(userDir, dir) {
+				if !sameDir(userDir, dir) {
 					continue
 				}
 				for _, ul := range uls {

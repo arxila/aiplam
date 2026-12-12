@@ -588,11 +588,18 @@ func Transition(from, to []Group, scope map[Key]bool) (Plan, error) {
 					if err != nil || state != fsutil.Link || !e.Owns(t.Kind, name, current) {
 						continue
 					}
+					// A link that cannot be followed, although its artifact is there, is made again: written by hand
+					// with a final '/' after a file, for example, it leads nowhere, but looks like the right link.
+					followable := true
+					if _, err := os.Stat(link); err != nil {
+						_, err = os.Stat(current)
+						followable = err != nil
+					}
 					keep := false
 					for _, w := range wants[k] {
 						// Only if that playbook would take the link for its own: another link to the same artifact is
 						// replaced, or it would be left behind by that playbook's removal.
-						if sameFolder(w.source, current) && w.entry.Owns(w.kind, name, current) {
+						if followable && sameFolder(w.source, current) && w.entry.Owns(w.kind, name, current) {
 							keep = true
 							if scope[w.entry.Key()] {
 								transferred[k] = true
@@ -613,6 +620,8 @@ func Transition(from, to []Group, scope map[Key]bool) (Plan, error) {
 					default:
 						if _, err := os.Stat(current); err != nil {
 							reason = "broken link: its artifact no longer exists"
+						} else if !followable {
+							reason = "broken link: it cannot be followed as it is written"
 						}
 					}
 					removed[k] = true

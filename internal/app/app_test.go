@@ -1062,6 +1062,50 @@ func TestUserDuplicates(t *testing.T) {
 	e.mustFail(ExitOK, []string{"the configuration of the user managed folder cannot be read"}, "add", "my", clone)
 }
 
+// TestUserDuplicatesThroughLinks checks that a user-level folder is recognized however the user managed folder's
+// profile reaches it: here through a folder link, as with dotfiles kept elsewhere.
+// TestUnfollowableLink checks that a link of a playbook that cannot be followed, although its artifact is there (here,
+// a link to a file written with a final '/'), is reported by status and made again by update.
+func TestUnfollowableLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("a final separator after a file is read differently on Windows")
+	}
+	e := newEnv(t)
+	e.mustRun(ExitOK, "init", "-u", "-a", "claude")
+	source := e.file("pb/subagents/x-s.md")
+	e.mustRun(ExitOK, "add", "x", filepath.Join(e.root, "pb"))
+	link := filepath.Join(e.home, ".claude", "agents", "x-s.md")
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(source+"/", link); err != nil {
+		t.Fatal(err)
+	}
+	e.mustFail(ExitFailure, []string{"'aiplam update x' would remove ~/.claude/agents/x-s.md (broken link: it cannot " +
+		"be followed as it is written)", "'aiplam update x' would link ~/.claude/agents/x-s.md"}, "status")
+	e.mustRun(ExitOK, "update", "x")
+	if _, err := os.Stat(link); err != nil {
+		t.Fatalf("not made again: %v", err)
+	}
+	e.mustRun(ExitOK, "status")
+}
+
+func TestUserDuplicatesThroughLinks(t *testing.T) {
+	e := newEnv(t)
+	project := e.mkdir(filepath.Join(e.home, "project"))
+	dots := e.mkdir(filepath.Join(e.home, "dots", "skills"))
+	e.mkdir(filepath.Join(e.home, ".claude"))
+	if err := fsutil.CreateLink(filepath.Join(e.home, ".claude", "skills"), dots); err != nil {
+		t.Fatal(err)
+	}
+	e.mustRun(ExitOK, "init", "-u", "-f", "skills:dots/skills")
+	e.mustRun(ExitOK, "add", "my", e.playbook("pb", "my-x"), "-u")
+	e.app.Cwd = project
+	e.mustRun(ExitOK, "init", ".", "-a", "claude")
+	e.mustFail(ExitFailure, []string{"'~/project/.claude/skills/my-x' would duplicate '~/dots/skills/my-x'",
+		"playbook 'my' was not added"}, "add", "my", e.playbook("clone/pb", "my-x"))
+}
+
 func TestCounterparts(t *testing.T) {
 	e := newEnv(t)
 	e.app.AppData = filepath.Join(e.root, "appdata")
