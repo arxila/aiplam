@@ -345,11 +345,17 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
             if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
         }
         Remove-ReplacedExecutable
-        if ((Test-Path -LiteralPath $InstallDir) -and -not (Get-ChildItem -LiteralPath $InstallDir -Force)) {
-            Remove-Item -LiteralPath $InstallDir -Force
-        }
         [void] (Set-UserPath $false)
         if (Test-Path $UninstallKey) { Remove-Item -Path $UninstallKey -Recurse -Force }
+        # The folder last, and only reported if it stays (for example, as the current folder of a terminal).
+        if ((Test-Path -LiteralPath $InstallDir) -and -not (Get-ChildItem -LiteralPath $InstallDir -Force)) {
+            try {
+                Remove-Item -LiteralPath $InstallDir -Force
+            } catch {
+                Write-Warn ("the empty folder $InstallDir cannot be removed ($($_.Exception.Message)): remove it by " +
+                    'hand.')
+            }
+        }
     }
 
     # Removes the executables that earlier upgrades replaced (one still running is removed by a later run).
@@ -552,13 +558,27 @@ public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wP
             if (Test-Path -LiteralPath $Exe) {
                 $old = "$Exe.old"
                 if (Test-Path -LiteralPath $old) { $old = "$Exe.old.$random" }
-                Move-Item -LiteralPath $Exe -Destination $old
+                try {
+                    Move-Item -LiteralPath $Exe -Destination $old
+                } catch {
+                    Remove-Item -LiteralPath "$Exe.new" -Force -ErrorAction SilentlyContinue
+                    throw "$Exe cannot be renamed to $old to replace it ($($_.Exception.Message)): nothing was changed"
+                }
             }
             try {
                 Move-Item -LiteralPath "$Exe.new" -Destination $Exe
             } catch {
-                if ($old) { Move-Item -LiteralPath $old -Destination $Exe -Force }
-                throw
+                $failure = $_.Exception.Message
+                if ($old) {
+                    try {
+                        Move-Item -LiteralPath $old -Destination $Exe -Force
+                    } catch {
+                        throw "$Exe.new cannot be renamed to $Exe ($failure), and putting the old executable back " +
+                        "failed too ($($_.Exception.Message)): it is $old, which can be renamed to $Exe by hand"
+                    }
+                }
+                Remove-Item -LiteralPath "$Exe.new" -Force -ErrorAction SilentlyContinue
+                throw "$Exe.new cannot be renamed to $Exe ($failure): nothing was changed"
             }
         } finally {
             Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue

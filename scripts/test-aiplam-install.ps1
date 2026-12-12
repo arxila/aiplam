@@ -139,11 +139,17 @@ function Copy-Folder([string] $Source, [string] $Name) {
     return $folder
 }
 
+# The uninstall key is the real one of this user (only LOCALAPPDATA is redirected): with aiplam installed by the
+# script, the test stops before changing anything, and its cleanup never removes that installation's key.
+if (Test-Path $Key) {
+    Write-Host ('ERROR: aiplam is installed by its install script for this user (its uninstall key exists): ' +
+        'uninstall it first; nothing was changed') -ForegroundColor Red
+    exit 1
+}
 $savedPath = Get-UserPath
 try {
     New-Item -ItemType Directory -Path $env:LOCALAPPDATA -Force | Out-Null
     Write-Host "PowerShell $($PSVersionTable.PSVersion) ($Shell); LOCALAPPDATA=$env:LOCALAPPDATA"
-    if ((Test-Path $Key) -or (Test-Path -LiteralPath $Exe)) { throw 'aiplam is already installed by the script here' }
     # A user PATH of kind REG_EXPAND_SZ, with an entry that must stay unexpanded.
     $start = (@($savedPath.Value -split ';' | Where-Object { $_ -ne '' }) + $Marker) -join ';'
     Set-UserPathValue $start ([Microsoft.Win32.RegistryValueKind]::ExpandString)
@@ -230,6 +236,20 @@ try {
     Assert ((Get-ExeVersion) -eq $Middle -and (Get-Item -LiteralPath $Exe).LastWriteTimeUtc -eq $time) `
         'the installation is untouched'
 
+    Write-Scenario 'An executable that cannot be renamed is left as it was'
+    # Open without sharing deletion, as some programs (an antivirus, for example) hold files: it cannot be renamed.
+    $held = [System.IO.File]::Open($Exe, 'Open', 'Read', 'Read')
+    try {
+        $r = Invoke-Installer @('-From', $original, '-Version', $Old)
+    } finally {
+        $held.Dispose()
+    }
+    Assert ($r.Code -eq 1) 'exit code 1'
+    Assert ($r.Output -match 'cannot be renamed to .* to replace it .*: nothing was changed') 'says why'
+    Assert ((Get-ExeVersion) -eq $Middle -and (Get-Item -LiteralPath $Exe).LastWriteTimeUtc -eq $time) `
+        'the installation is untouched'
+    Assert (-not (Test-Path -LiteralPath "$Exe.new")) 'the new executable is not left in the folder'
+
     # TEMP in a folder with a long name, with spaces and non-ASCII letters (in char codes, as Windows PowerShell 5.1
     # reads this file as ANSI): there, the socket path of gpg's agent is too long for Git for Windows' gpg.
     Write-Scenario 'Downgrade with TEMP in a folder with a long name, with spaces and non-ASCII letters'
@@ -310,6 +330,25 @@ try {
     $r = Invoke-Installer @('-Uninstall')
     Assert ($r.Code -eq 0) 'exit code 0'
     Assert ($r.Output -match 'nothing to uninstall') 'says there is nothing to uninstall'
+
+    Write-Scenario 'Uninstall while the folder is the current folder of a program'
+    $r = Invoke-Installer @('-From', $good)
+    Assert ($r.Code -eq 0) "aiplam $Middle is installed"
+    $holder = Start-Process -FilePath $Shell -ArgumentList '-NoProfile', '-Command', 'Start-Sleep -Seconds 120' `
+        -WorkingDirectory $Dir -WindowStyle Hidden -PassThru
+    try {
+        $r = Invoke-Installer @('-Uninstall')
+        Assert ($r.Code -eq 0) 'exit code 0'
+        Assert ($r.Output -match 'WARNING: the empty folder .* cannot be removed') 'says the empty folder stays'
+        Assert ($r.Output -match 'was uninstalled') 'says it was uninstalled'
+        Assert (-not (Test-Path -LiteralPath $Exe) -and -not (Test-Path -LiteralPath $Copy)) 'the files are gone'
+        Assert (-not (Test-Path $Key)) 'the uninstall key is gone'
+        Assert ((Get-PathEntryCount $Dir) -eq 0) 'the folder is no longer in the user PATH'
+    } finally {
+        Stop-Process -Id $holder.Id -Force -ErrorAction SilentlyContinue
+        $holder.WaitForExit()
+    }
+    Remove-Item -LiteralPath $Dir -Recurse -Force -ErrorAction SilentlyContinue
 
     Write-Scenario 'Install as a script block (as with irm | iex), then uninstall as Windows does'
     $command = "& ([scriptblock]::Create((Get-Content -Raw -LiteralPath '$Installer')))"
