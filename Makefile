@@ -51,9 +51,11 @@ vet:
 	go vet ./...
 	GOOS=windows go vet ./...
 
-# Release archives: a .tar.gz (a .zip for Windows) per platform, holding the executable with the README and the license
-# files (which the Apache License requires to go with every copy), the Windows install script aiplam-install.ps1, a
-# SHA256SUMS file, and its detached signature SHA256SUMS.asc. When HEAD is tagged, the tag must match the version.
+# Release archives: a .tar.gz (a .zip for Windows) per platform, holding the executable with the README, the security
+# policy, the documentation (the files of docs/ that git tracks, as they are in the working tree: nothing untracked,
+# nor files such as .DS_Store) and the license files (which the Apache License requires to go with every copy), the
+# Windows install script aiplam-install.ps1, a SHA256SUMS file, and its detached signature SHA256SUMS.asc. It needs a
+# git checkout. When HEAD is tagged, the tag must match the version.
 # scripts/check-dist.sh then checks that the archives hold exactly these files, and nothing of the machine that built
 # them, and that SIGN_KEY signed SHA256SUMS.
 # They are built in $(DIST).new, which only replaces $(DIST) once all of that passed: a failed build leaves the previous
@@ -64,18 +66,18 @@ dist:
 		echo "$(DIST) put back from $(DIST).old, left by a build that was stopped"; \
 	fi
 	@[ -n "$(VERSION)" ] || { echo "cannot read the version from internal/app/app.go: run 'make VERSION=x.y.z dist'" >&2; exit 1; }
-	@if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then \
-		tags=$$(git tag --points-at HEAD 'v*') || exit 1; \
-		for tag in $$tags; do \
-			[ "$$tag" = "v$(VERSION)" ] || { echo "HEAD is tagged $$tag, but the version is $(VERSION)" >&2; exit 1; }; \
-		done; \
-	fi
+	@git rev-parse --is-inside-work-tree >/dev/null 2>&1 || \
+		{ echo "make dist needs a git checkout (it ships the files of docs/ that git tracks)" >&2; exit 1; }
+	@tags=$$(git tag --points-at HEAD 'v*') || exit 1; \
+	for tag in $$tags; do \
+		[ "$$tag" = "v$(VERSION)" ] || { echo "HEAD is tagged $$tag, but the version is $(VERSION)" >&2; exit 1; }; \
+	done
 	@command -v sha256sum >/dev/null || command -v shasum >/dev/null || \
 		{ echo "sha256sum or shasum is needed" >&2; exit 1; }
 	@[ -z "$(SIGN_KEY)" ] || gpg --list-secret-keys "$(SIGN_KEY)" >/dev/null 2>&1 || \
 		{ echo "cannot sign: gpg is not installed, or has no secret key $(SIGN_KEY)" >&2; \
 		echo "(for a build that is not going to be published, run 'make SIGN_KEY= dist')" >&2; exit 1; }
-	@for tool in go tar gzip zip unzip python3 cp awk sort; do \
+	@for tool in go git tar gzip zip unzip python3 cp awk sort; do \
 		command -v $$tool >/dev/null || { echo "$$tool is needed to build the release archives" >&2; exit 1; }; \
 	done
 	@rm -rf $(DIST).new
@@ -84,7 +86,8 @@ dist:
 		os=$${p%/*}; arch=$${p#*/}; ext=; [ $$os = windows ] && ext=.exe; \
 		name=$(BINARY)-$(VERSION)-$$os-$$arch; dir=$(DIST).new/$$name; \
 		echo "building $$name"; \
-		mkdir -p $$dir && cp LICENSE.txt NOTICE.txt README.md $$dir/ || exit 1; \
+		mkdir -p $$dir && cp LICENSE.txt NOTICE.txt README.md SECURITY.md $$dir/ || exit 1; \
+		git ls-files -z -- docs | COPYFILE_DISABLE=1 tar $(TARFLAGS) --null -T - -cf - | tar -xf - -C $$dir || exit 1; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags "$(LDFLAGS)" -o $$dir/$(BINARY)$$ext \
 			./cmd/aiplam || exit 1; \
 		if [ $$os = windows ]; then \
@@ -92,7 +95,7 @@ dist:
 		else \
 			COPYFILE_DISABLE=1 tar $(TARFLAGS) -C $(DIST).new -czf $(DIST).new/$$name.tar.gz $$name || exit 1; \
 		fi; \
-		rm $$dir/* && rmdir $$dir || exit 1; \
+		rm -r -- "$(DIST).new/$$name" || exit 1; \
 	done
 	@cp scripts/$(BINARY)-install.ps1 $(DIST).new/$(BINARY)-install.ps1
 	@echo "copied $(BINARY)-install.ps1"

@@ -77,10 +77,10 @@ for file in "$DIR"/$BINARY-"$VERSION"-* "$DIR/$BINARY-install.ps1" "$DIR/SHA256S
 		--source-digest "$COMMIT" --deny-self-hosted-runners >/dev/null ||
 		{ echo "sign-release: $(basename "$file") has no valid attestation" >&2; exit 1; }
 done
-"$(dirname "$0")/check-dist.sh" "$DIR" $BINARY "$VERSION"
+DOCS_COMMIT=$COMMIT "$(dirname "$0")/check-dist.sh" "$DIR" $BINARY "$VERSION"
 
 gpg --local-user "$SIGN_KEY" --armor --detach-sign --output "$DIR/SHA256SUMS.asc" "$DIR/SHA256SUMS"
-"$(dirname "$0")/check-dist.sh" "$DIR" $BINARY "$VERSION" "$SIGN_KEY"
+DOCS_COMMIT=$COMMIT "$(dirname "$0")/check-dist.sh" "$DIR" $BINARY "$VERSION" "$SIGN_KEY"
 
 gh release upload "$TAG" "$DIR/SHA256SUMS.asc" --repo $REPO
 echo "sign-release: the draft $TAG is signed; publish it with: gh release edit $TAG --repo $REPO --draft=false"

@@ -524,10 +524,10 @@ func TestTargetDir(t *testing.T) {
 	}
 }
 
-// TestReadmeTemplates checks that the README's table of agent templates lists every template, in the order of
-// TemplateTable.
-func TestReadmeTemplates(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+// TestDocsTemplates checks that the documentation's table of agent templates (docs/agents-in-detail.md) lists every template, in
+// the order of TemplateTable.
+func TestDocsTemplates(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "docs", "agents-in-detail.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -546,7 +546,7 @@ func TestReadmeTemplates(t *testing.T) {
 		want = append(want, tmpl.Name)
 	}
 	if got := strings.Join(listed, ","); got != strings.Join(want, ",") {
-		t.Fatalf("README lists the templates as %s, want %s", got, strings.Join(want, ","))
+		t.Fatalf("docs/agents-in-detail.md lists the templates as %s, want %s", got, strings.Join(want, ","))
 	}
 }
 

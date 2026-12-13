@@ -20,15 +20,18 @@
 #
 # Checks the release archives that 'make dist' wrote, before they are published. Usage:
 #
-#   PLATFORMS='<os>/<arch> ...' scripts/check-dist.sh <dist folder> <binary name> <version> [<signing key fingerprint>]
+#   PLATFORMS='<os>/<arch> ...' [DOCS_COMMIT=<commit>] scripts/check-dist.sh <dist folder> <binary name> <version> \
+#       [<signing key fingerprint>]
 #
 # PLATFORMS lists the platforms there must be an archive for, and no other ('make dist' and 'make release-sign' give
 # the Makefile's). The folder must hold nothing else than the archives, the Windows install script
 # (aiplam-install.ps1, a regular file), SHA256SUMS and SHA256SUMS.asc.
 # Each archive (aiplam-<version>-<os>-<arch>.tar.gz, or .zip for Windows) must hold exactly its top folder, named like
-# the archive, with the executable (executable, in the .tar.gz), README.md, LICENSE.txt and NOTICE.txt: nothing else,
-# so no files of the building machine (macOS's "._*" and .DS_Store files), no agent files (AGENTS.md, CLAUDE.md,
-# .agents/, .claude/...), nothing from the repository. The .tar.gz archives must not record extended attributes, nor
+# the archive, with the executable (executable, in the .tar.gz), README.md, SECURITY.md, LICENSE.txt, NOTICE.txt and
+# docs/ with exactly the files of docs/ that git tracks (in the commit DOCS_COMMIT, or else in this checkout, as
+# 'make dist' copies them), and their folders: nothing else, so no files of the building machine (macOS's "._*" and
+# .DS_Store files), no agent files (AGENTS.md, CLAUDE.md, .agents/, .claude/...), nothing else from the repository.
+# It runs in the repository's top folder, to ask git. The .tar.gz archives must not record extended attributes, nor
 # anyone but root (uid 0) as an owner (it reads their headers with python3). SHA256SUMS must list exactly the
 # archives and the install script, with their checksums. With a signing key, SHA256SUMS.asc must be a good signature
 # of SHA256SUMS made with that key (not expired, nor revoked); without one, there must be no SHA256SUMS.asc.
@@ -42,6 +45,25 @@ command -v python3 >/dev/null || { echo "check-dist: python3 is needed (to read 
 [ -n "${PLATFORMS:-}" ] || { echo "check-dist: PLATFORMS must list the platforms of the archives" >&2; exit 2; }
 failed=0
 fail() { echo "check-dist: $*" >&2; failed=1; }
+
+# The files of docs/ that the archives must hold, and their folders (relative to the top folder), from git: NUL-separated,
+# read by Python, so that no name is split.
+if [ -n "${DOCS_COMMIT:-}" ]; then
+	docs_files=$(git ls-tree -r -z --name-only "$DOCS_COMMIT" -- docs | python3 -I -c '
+import sys; print("\n".join(sorted(sys.stdin.read().split("\0")[:-1])))') ||
+		{ echo "check-dist: cannot list docs/ in $DOCS_COMMIT" >&2; exit 1; }
+else
+	docs_files=$(git ls-files -z -- docs | python3 -I -c '
+import sys; print("\n".join(sorted(sys.stdin.read().split("\0")[:-1])))') ||
+		{ echo "check-dist: cannot list docs/ with git (run it in the repository)" >&2; exit 1; }
+fi
+docs_dirs=$(printf '%s\n' "$docs_files" | python3 -I -c '
+import sys, posixpath
+dirs = set()
+for name in sys.stdin.read().split("\n"):
+    while name and (name := posixpath.dirname(name)):
+        dirs.add(name)
+print("\n".join(sorted(dirs)))')
 
 archives=$(cd "$DIST" && ls "$BINARY-$VERSION"-*.tar.gz "$BINARY-$VERSION"-*.zip 2>/dev/null || true)
 [ -n "$archives" ] || { echo "check-dist: no archives in $DIST" >&2; exit 1; }
@@ -73,19 +95,24 @@ for archive in $archives; do
 		*.zip) name=${archive%.zip}; exe=$BINARY.exe; entries=$(unzip -Z1 "$file") ;;
 		*) name=${archive%.tar.gz}; exe=$BINARY; entries=$(tar -tzf "$file") ;;
 	esac
-	expected=$(printf '%s\n' "$name/" "$name/$exe" "$name/README.md" "$name/LICENSE.txt" "$name/NOTICE.txt" | sort)
+	expected=$({
+		printf '%s\n' "$name/" "$name/$exe" "$name/README.md" "$name/SECURITY.md" "$name/LICENSE.txt" "$name/NOTICE.txt"
+		[ -z "$docs_files" ] || printf '%s\n' "$docs_files" | sed "s|^|$name/|"
+		[ -z "$docs_dirs" ] || printf '%s\n' "$docs_dirs" | sed "s|^|$name/|; s|\$|/|"
+	} | sort)
 	actual=$(printf '%s\n' "$entries" | sort)
 	if [ "$actual" != "$expected" ]; then
 		fail "$archive holds other entries than expected:"
 		printf '%s\n' "$actual" | sed 's/^/    /' >&2
 	fi
-	# Read from the headers with Python's tarfile and zipfile: the top folder must be a folder and every other entry a
-	# regular file (not a link); in a .tar.gz, extended attributes are in pax headers (SCHILY.xattr.*, LIBARCHIVE.xattr.*),
+	# Read from the headers with Python's tarfile and zipfile: the top folder and those of docs/ must be folders, and
+	# every other entry a regular file (not a link); in a .tar.gz, extended attributes are in pax headers (SCHILY.xattr.*, LIBARCHIVE.xattr.*),
 	# not to be searched for in the whole archive, where a file could hold those words, and owners are in each entry's
 	# header, whatever tar's listing shows them like.
 	problems=$(python3 -I -c '
 import stat, sys, tarfile, zipfile
 path, top = sys.argv[1], sys.argv[2]
+folders = {top} | {top + "/" + d for d in sys.argv[3].split("\n") if d}
 def kind(is_dir, is_file):
     return "a folder" if is_dir else "a regular file" if is_file else "something else (such as a link)"
 try:
@@ -95,7 +122,8 @@ try:
                 mode = info.external_attr >> 16
                 is_dir = info.is_dir() and (mode == 0 or stat.S_ISDIR(mode))  # its name and its type agree
                 is_file = not is_dir and (mode == 0 or stat.S_ISREG(mode))
-                if info.filename.rstrip("/") == top and not is_dir or info.filename.rstrip("/") != top and not is_file:
+                name = info.filename.rstrip("/")
+                if name in folders and not is_dir or name not in folders and not is_file:
                     print("holds %s as %s" % (info.filename, kind(is_dir, is_file)))
             damaged = archive.testzip()  # reads every entry, checking its CRC
             if damaged:
@@ -115,11 +143,11 @@ except Exception as error:
 if any("xattr" in key for h in headers for key in h):
     print("records extended attributes")
 for m in members:
-    if m.name.rstrip("/") == top and not m.isdir() or m.name.rstrip("/") != top and not m.isfile():
+    if m.name.rstrip("/") in folders and not m.isdir() or m.name.rstrip("/") not in folders and not m.isfile():
         print("holds %s as %s" % (m.name, kind(m.isdir(), m.isfile())))
     if m.uid != 0 or m.gid != 0 or m.uname not in ("", "root") or m.gname not in ("", "root", "wheel"):
         print("records %s as owned by %s:%s (%d:%d), not root" % (m.name, m.uname, m.gname, m.uid, m.gid))
-' "$file" "$name")
+' "$file" "$name" "$docs_dirs")
 	if [ -n "$problems" ]; then
 		printf '%s\n' "$problems" | while IFS= read -r problem; do echo "check-dist: $archive $problem" >&2; done
 		failed=1

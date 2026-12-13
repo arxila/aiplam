@@ -119,3 +119,48 @@ jobs:
         if: success() || failure()
         shell: pwsh
         run: ./scripts/test-aiplam-install.ps1
+
+  # The documentation (README.md, docs/, SECURITY.md, testdata/README.md), built into the website with the site's own
+  # repository (arxila/aiplam-site, its main branch), as its Build and deploy workflow builds it, without deploying: a
+  # broken link, a missing anchor or image fails the commit that breaks it. Then the release archives, which ship
+  # docs/ (the files git tracks), built and checked as the Release workflow builds them (unsigned).
+  docs:
+    runs-on: ubuntu-latest
+    env:
+      # Hugo is downloaded from its GitHub release and checked against this checksum (of the release's
+      # hugo_<version>_linux-amd64.tar.gz, from its hugo_<version>_checksums.txt), as aiplam-site's workflow does.
+      HUGO_VERSION: 0.172.2
+      HUGO_SHA256: 8f27e562529248dad36756f6f21a9b9564bf0bfa0e6e1c7157c35c8469e32980
+    steps:
+      # Side by side, as the site expects them: aiplam-site/ mounts ../aiplam.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: aiplam
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: arxila/aiplam-site
+          ref: main
+          path: aiplam-site
+          persist-credentials: false
+      # Go, for Hugo to fetch the site's theme (a Hugo module), and to build the release archives.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: aiplam/go.mod
+          cache: false
+      - name: Install Hugo
+        run: |
+          archive="hugo_${HUGO_VERSION}_linux-amd64.tar.gz"
+          curl -fsSLo "$RUNNER_TEMP/$archive" "https://github.com/gohugoio/hugo/releases/download/v${HUGO_VERSION}/$archive"
+          echo "${HUGO_SHA256}  $RUNNER_TEMP/$archive" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/hugo"
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/hugo" hugo
+          echo "$RUNNER_TEMP/hugo" >> "$GITHUB_PATH"
+      - name: Build the website
+        working-directory: aiplam-site
+        env:
+          HUGO_PARAMS_REPOSITORY_REF: ${{ github.sha }}
+        run: hugo --panicOnWarning --destination "$RUNNER_TEMP/public"
+      - name: Release archives
+        working-directory: aiplam
+        run: make SIGN_KEY= dist
