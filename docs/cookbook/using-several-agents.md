@@ -72,10 +72,10 @@ Adding playbook my (v1.0.0) from ~/Work/my-playbook to profile(s) 'default'
   profile 'default':
     skills: ~/Work/my-playbook/skills, format 'my-*': 2 artifact(s)
     rules: ~/Work/my-playbook/rules, format 'my-*': 1 artifact(s)
-  + ~/.claude/skills/my-commit-messages -> ~/Work/my-playbook/skills/my-commit-messages
   + ~/.claude/skills/my-code-review -> ~/Work/my-playbook/skills/my-code-review
-  + ~/.agents/skills/my-commit-messages -> ~/Work/my-playbook/skills/my-commit-messages
+  + ~/.claude/skills/my-commit-messages -> ~/Work/my-playbook/skills/my-commit-messages
   + ~/.agents/skills/my-code-review -> ~/Work/my-playbook/skills/my-code-review
+  + ~/.agents/skills/my-commit-messages -> ~/Work/my-playbook/skills/my-commit-messages
   + ~/.claude/rules/my-code-style.md -> ~/Work/my-playbook/rules/my-code-style.md
 Proceed? [y/N] y
 Added my (profile 'default').
@@ -169,7 +169,7 @@ Removing a skill works the same way: `aiplam update` removes the links left brok
 $ aiplam remove my --yes
 Managed folder: ~ (user managed folder)
 Removing playbook my of profile 'default' (~/Work/my-playbook)
-  - ~/.claude/skills/my-commit-messages (playbook removed)
+  - ~/.claude/skills/my-code-review (playbook removed)
 [...]
   - ~/.claude/rules/my-code-style.md (playbook removed)
   - ~/.claude/skills (empty folder removed)
