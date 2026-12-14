@@ -1,7 +1,8 @@
 # Releasing aiplam
 
 How a new version of aiplam is published: the GitHub release (built and attested by GitHub Actions, its checksums
-signed by the maintainer), then the Homebrew tap and the winget package, which install the release's archives.
+signed by the maintainer), then the Homebrew tap and the winget package, which install the release's archives, and
+the website, which shows the release's documentation.
 
 In the commands below, `X.Y.Z` is the version being released. Set it once in the shell, and use a work folder of
 your own for the downloaded files:
@@ -183,3 +184,30 @@ package; a moderator then merges it, and `winget upgrade Arxila.aiplam` installs
 
 The manifests use the schema version that the repository's pull request template asks for (`SCHEMA` in
 `scripts/make-manifests.sh`): update it when the template changes.
+
+## 10. Website
+
+<https://aiplam.arxila.io> shows the documentation (`README.md`, `docs/` and `testdata/README.md`) of the latest
+release. It is built by the `Build and deploy site` workflow of `arxila/aiplam-site`, which runs on demand only: run
+it once the release is published.
+
+```bash
+gh workflow run pages.yml -R arxila/aiplam-site
+```
+
+```bash
+sleep 5; gh run watch -R arxila/aiplam-site $(gh run list -R arxila/aiplam-site --workflow pages.yml --limit 1 --json databaseId --jq '.[0].databaseId')
+```
+
+Without `aiplam_ref`, the workflow builds the latest release, and shows its tag next to the name in the site's header.
+Then check what is deployed:
+
+```bash
+curl -s https://aiplam.arxila.io/version.txt
+```
+
+It must print `vX.Y.Z`. If the build fails, nothing is deployed and the site keeps the previous version.
+
+Documentation fixes between releases can be published from the version line's branch
+(`gh workflow run pages.yml -R arxila/aiplam-site -f aiplam_ref=vX.Y/main`): the header then shows no version until
+the next release is deployed.
