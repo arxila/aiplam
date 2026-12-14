@@ -101,7 +101,7 @@ playbook at once ([Sharing a project's configuration](sharing-configuration.md))
 - **aiplam never removes or overwrites a file it did not make.** Removing a copy is always your act.
 - **"Identical" compares contents**, file by file. On Windows, git may change line endings in a copy
   (`core.autocrlf`), so an unchanged copy can show as differing: check with `git diff` before removing it.
-- **The project's own skills are untouched**: `webshop-build` is not named `acme-*`, so it is not the playbook's.
+- **The project's own skills are untouched.** `webshop-build` is not named `acme-*`, so it is not the playbook's.
 - **Moving several repositories?** The same three steps in each; the refusal tells you, in each, which copies were
   edited there.
 

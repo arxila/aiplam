@@ -151,6 +151,7 @@ aiplam profile enable junie
 
 # linked for both
 aiplam add acme ../acme-ai-playbook --profile claude,junie
+# later, after checking out another version of the playbook
 aiplam update acme --profile claude,junie
 ```
 

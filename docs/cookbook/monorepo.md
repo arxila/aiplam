@@ -174,7 +174,7 @@ Enabled profiles: 'checkout'.
 
 - **It selects the skills linked at the top, not the code agents can reach.** Whether an agent also finds a
   module's own `.agents/skills` by itself, when it works inside that module, depends on the agent.
-- **A module playbook is a folder, not a clone of its own**: Its version shows as the repository's branch, and
+- **A module playbook is a folder, not a clone of its own.** Its version shows as the repository's branch, and
   updating it is pulling the repository.
 - **Hooks are not cloned.** Each developer adds the `post-merge` hook to their own clone (or the team's hook manager
   adds it).

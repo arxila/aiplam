@@ -153,7 +153,7 @@ Enabled profiles: 'default'.
 - **Enabled profiles are not shared.** They are kept in `.aiplam/.local`, which git ignores, so enabling or
   switching never leaves the repository modified ([Sharing a project's
   configuration](../how-it-works.md#sharing-a-projects-configuration)).
-- **Not in the home folder as well**: A playbook a project registers should not also be registered in your home
+- **Not in the home folder as well.** A playbook a project registers should not also be registered in your home
   folder (see [A company playbook and a team playbook](company-and-team.md)).
 
 ## Undo

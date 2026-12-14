@@ -1,14 +1,13 @@
 # aiplam: AI Playbook Manager
 
-`aiplam` makes coding agents (Claude Code, GitHub Copilot, Cursor, Codex, Gemini CLI, ...) use the skills, subagents,
-commands and rules of **AI playbooks**: git repositories of such artifacts, shared by a team or by a family of related
+Coding agents (Claude Code, GitHub Copilot, Cursor, Codex, Gemini CLI...) read skills, subagents, commands and rules
+from folders such as `.claude/skills`, `.agents/skills` or `.github/agents`. Organizations and teams share such
+artifacts in **AI playbooks**: common sets needed in many different project repositories, or modules in large
 projects.
 
-- Each developer keeps a local clone of each playbook, checked out at the tag (or commit) they want to use.
-- `aiplam` links the artifacts of those clones into the folders that agents read them from (`.claude/skills`,
-  `.github/agents`, ...).
-- Agents follow the links, so they read the files straight from the clones.
-- Updating a playbook is switching its clone to another tag and running `aiplam update`.
+`aiplam` manages those playbooks: developers keep a git clone or copy of each playbook, and `aiplam` links its
+artifacts into the folders where agents read them (in the home folder, in each project or in a monorepo), without
+copying them. Updating a playbook or switching between different clients or areas of work is one command.
 
 ```mermaid
 ---

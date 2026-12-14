@@ -139,7 +139,7 @@ ERROR: playbook 'acme' was not added: remove it from the user managed folder, or
 
 ## Good to know
 
-- **Who chooses the version is you.** aiplam reads the clone as it is: it never fetches, pulls or checks out. A
+- **You choose the version.** aiplam reads the clone as it is: it never fetches, pulls or checks out. A
   newer tag that is already fetched changes nothing until you check it out.
 - **Prefixes keep playbooks apart.** A playbook only links artifacts named after it: if the team's playbook shipped
   an `acme-security` of its own, it would not be linked. Two artifacts that would land at the same place are refused

@@ -117,10 +117,10 @@ like the kind (`skills`) and the format `acme-*`.
 
 ## Good to know
 
-- **Name the playbook's files so that formats cannot overlap**: A subfolder per agent, as here, or names such as
+- **Name the playbook's files so that formats cannot overlap.** Use a subfolder per agent, as here, or names such as
   `acme-*.claude.md` and `acme-*.agent.md` in one folder. `acme-*.md` alone would link Copilot's file into
   `.claude/agents` too.
-- **Only custom profiles have several folders for a kind**: A profile made from a template keeps the template's
+- **Only custom profiles have several folders for a kind.** A profile made from a template keeps the template's
   folders. The other way is a profile for each agent, from its template, with the playbook registered in each with
   its format ([Several agents at once](../concepts.md#several-agents-at-once)).
 - **The same works in the home folder** (`aiplam init --user ...`), for every session of each agent.

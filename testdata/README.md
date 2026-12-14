@@ -1,18 +1,14 @@
-# Test playbooks
+# Example playbooks
 
-Small playbooks with different layouts, for trying aiplam by hand and for the tests (`TestTestdataPlaybooks` in
-`internal/app/testdata_test.go` runs the scenarios below). Go ignores folders named `testdata`, so nothing here is
-built. Their names follow the `aiplam-<fruit or vegetable>` convention.
+Small playbooks with different layouts, for trying aiplam by hand. Their names follow the
+`aiplam-<fruit or vegetable>` convention.
 
-| Playbook                    | Skills subfolder       | Skills                                                    |
-|-----------------------------|------------------------|-----------------------------------------------------------|
-| `aiplam-lettuce-playbook`   | `skills/` (default)    | `aiplam-lettuce-review`, `aiplam-lettuce-deploy`,         |
-|                             |                        | `aiplam-lettuce-data-clean`, `aiplam-lettuce-data-report` |
-| `aiplam-tomato-playbook`    | the root (`.`)         | `aiplam-tomato-onboard`, `aiplam-tomato-style`,           |
-|                             |                        | `aiplam-garlic-audit`                                     |
-| `aiplam-lettuce-fork`       | `ai/skills/`           | `aiplam-lettuce-extra`, `aiplam-lettuce-data-export`      |
-| `aiplam-blueberry-playbook` | `skills/`              | `aiplam-blueberry-search`, `aiplam-lettuce-review` (also  |
-|                             |                        | in `aiplam-lettuce-playbook`)                             |
+| Playbook | Skills subfolder | Skills |
+|---|---|---|
+| `aiplam-lettuce-playbook` | `skills/` (default) | `aiplam-lettuce-review`, `aiplam-lettuce-deploy`, `aiplam-lettuce-data-clean`, `aiplam-lettuce-data-report` |
+| `aiplam-tomato-playbook` | the root (`.`) | `aiplam-tomato-onboard`, `aiplam-tomato-style`, `aiplam-garlic-audit` |
+| `aiplam-lettuce-fork` | `ai/skills/` | `aiplam-lettuce-extra`, `aiplam-lettuce-data-export` |
+| `aiplam-blueberry-playbook` | `skills/` | `aiplam-blueberry-search`, `aiplam-lettuce-review` (also in `aiplam-lettuce-playbook`) |
 
 What each one covers:
 
@@ -27,6 +23,9 @@ What each one covers:
 - `aiplam-lettuce-fork`: The name `aiplam-lettuce` from a second playbook folder, with its skills in `ai/skills`.
 - `aiplam-blueberry-playbook`: Registered as `aiplam-lettuce` it is refused, because `aiplam-lettuce-review` is
   already linked; registered as `aiplam-blueberry` it works.
+
+They are also the tests' playbooks: `TestTestdataPlaybooks` in `internal/app/testdata_test.go` runs the scenarios
+above. Go ignores folders named `testdata`, so nothing here is built.
 
 ## Trying them
 

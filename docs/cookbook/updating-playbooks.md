@@ -115,9 +115,9 @@ Everything is as it was before step 2.
 
 - **Between the checkout and the update, the skills already changed.** The links lead into the clone, so agents
   read the checked-out version at once; only new and removed artifacts wait for `aiplam update`. Do both together.
-- **aiplam never runs git commands that change anything**: No fetch, no pull, no checkout. The version is whatever
+- **aiplam never runs git commands that change anything.** No fetch, no pull, no checkout. The version is whatever
   the clone has checked out, shown by `aiplam list`.
-- **A branch works too**: A playbook checked out on a branch shows as `branch: main`, and `git pull` there is a new
+- **A branch works too.** A playbook checked out on a branch shows as `branch: main`, and `git pull` there is a new
   version, followed by `aiplam update`.
 - More on how links follow the checkout: [Keeping links in step](../how-it-works.md#keeping-links-in-step).
 
