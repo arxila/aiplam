@@ -48,7 +48,7 @@ it ends by saying how many artifacts are not linked because they are files ('aip
 
 Examples:
   aiplam list
-  aiplam list ~/Workspace/thymeleaf
+  aiplam list ~/Work/thymeleaf
   aiplam list --user
 `
 

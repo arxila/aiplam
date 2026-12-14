@@ -24,23 +24,23 @@
 
 # A consultant's playbooks: one of their own, used for every client, and one per client.
 for p in my initech globex; do
-  playbook "$HOME/Workspace/$p-ai-playbook"
+  playbook "$HOME/Work/$p-ai-playbook"
 done
-skill "$HOME/Workspace/my-ai-playbook/skills/my-commit" "Write commit messages the way I like them"
-skill "$HOME/Workspace/initech-ai-playbook/skills/initech-deploy" "How Initech deploys"
-skill "$HOME/Workspace/initech-ai-playbook/skills/initech-tickets" "How Initech writes tickets"
-skill "$HOME/Workspace/globex-ai-playbook/skills/globex-deploy" "How Globex deploys"
+skill "$HOME/Work/my-ai-playbook/skills/my-commit" "Write commit messages the way I like them"
+skill "$HOME/Work/initech-ai-playbook/skills/initech-deploy" "How Initech deploys"
+skill "$HOME/Work/initech-ai-playbook/skills/initech-tickets" "How Initech writes tickets"
+skill "$HOME/Work/globex-ai-playbook/skills/globex-deploy" "How Globex deploys"
 for p in my initech globex; do
-  commit "$HOME/Workspace/$p-ai-playbook" "Playbook 1.0.0" v1.0.0
+  commit "$HOME/Work/$p-ai-playbook" "Playbook 1.0.0" v1.0.0
 done
 
 step "One profile for every client, one for each client"
 run 'aiplam init --user --agent claude --profile common'
-ask 'aiplam add my ~/Workspace/my-ai-playbook'
+ask 'aiplam add my ~/Work/my-ai-playbook'
 run 'aiplam profile add initech --agent claude'
-run 'aiplam add initech ~/Workspace/initech-ai-playbook --profile initech --yes'
+run 'aiplam add initech ~/Work/initech-ai-playbook --profile initech --yes'
 run 'aiplam profile add globex --agent claude'
-run 'aiplam add globex ~/Workspace/globex-ai-playbook --profile globex --yes'
+run 'aiplam add globex ~/Work/globex-ai-playbook --profile globex --yes'
 run 'aiplam profile list'
 
 step "Monday: Initech"

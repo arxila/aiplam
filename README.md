@@ -19,7 +19,7 @@ flowchart TB
     claude(["Claude Code"]) -- reads its skills and subagents --> managed
     managed["<b>managed folder</b> <i>(here, the home folder, <code>~</code>)</i><br><code>~/.aiplam/</code>: <i>aiplam's configuration</i><br><code>~/.claude/skills/acme-deploy</code><br><code>~/.claude/skills/acme-review</code><br><code>~/.claude/agents/acme-reviewer.md</code>"]
     managed -- links made by aiplam --> playbook
-    playbook["<b>playbook folder</b><br><code>~/Workspace/acme-ai-playbook</code><br><i>(a git clone, checked out at tag <code>v1.2.0</code>)</i><br><code>skills/acme-deploy/</code><br><code>skills/acme-review/</code><br><code>subagents/acme-reviewer.md</code>"]
+    playbook["<b>playbook folder</b><br><code>~/Work/acme-ai-playbook</code><br><i>(a git clone, checked out at tag <code>v1.2.0</code>)</i><br><code>skills/acme-deploy/</code><br><code>skills/acme-review/</code><br><code>subagents/acme-reviewer.md</code>"]
 ```
 
 Playbooks do not replace the artifacts that each repository brings itself, in its own agent folders: those stay

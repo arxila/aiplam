@@ -249,7 +249,7 @@ Options:
 
 Getting started:
   aiplam init --user --agent claude                   # ~ as managed folder, with a profile for Claude Code
-  aiplam add arxila ~/Workspace/arxila-ai-playbook    # register a playbook and link its artifacts
+  aiplam add arxila ~/Work/arxila-ai-playbook         # register a playbook and link its artifacts
   aiplam list
 
 Run 'aiplam <command> --help' for a command's help, and 'aiplam --version' for the version.

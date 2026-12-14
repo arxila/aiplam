@@ -44,8 +44,8 @@ aiplam links what it can and skips the rest:
 ```text
 WARNING: 2 artifact(s) were not linked, as they are files and, on Windows, links to files need developer mode or
 administrator rights; once you have either, 'aiplam status' shows what to update to link them:
-  acme-ship.md (commands) of playbook acme (profile 'default') -> ~/Workspace/acme-ai-playbook/commands/acme-ship.md
-  acme-style.md (rules) of playbook acme (profile 'default') -> ~/Workspace/acme-ai-playbook/rules/acme-style.md
+  acme-ship.md (commands) of playbook acme (profile 'default') -> ~/Work/acme-ai-playbook/commands/acme-ship.md
+  acme-style.md (rules) of playbook acme (profile 'default') -> ~/Work/acme-ai-playbook/rules/acme-style.md
 ```
 
 Agents do not see the skipped artifacts. Collisions between playbooks over a skipped artifact are still refused (they
@@ -87,9 +87,9 @@ $ # v1.3.0 adds skills/acme-audit/ and deletes skills/acme-review/
 $ git checkout v1.3.0
 $ aiplam update acme
 Managed folder: ~ (user managed folder)
-Updating playbook acme of profile 'default' (v1.3.0) from ~/Workspace/acme-ai-playbook
+Updating playbook acme of profile 'default' (v1.3.0) from ~/Work/acme-ai-playbook
   - ~/.claude/skills/acme-review (broken link: its artifact no longer exists)
-  + ~/.claude/skills/acme-audit -> ~/Workspace/acme-ai-playbook/skills/acme-audit
+  + ~/.claude/skills/acme-audit -> ~/Work/acme-ai-playbook/skills/acme-audit
 Proceed? [y/N] y
 Updated acme (profile 'default').
 ```
@@ -193,7 +193,7 @@ flowchart TD
 ```text
 ~/                                         user managed folder
 ├── .aiplam/
-└── Workspace/
+└── Work/
     ├── big-project/                       a project's managed folder: agent sessions start here
     │   ├── .aiplam/
     │   ├── .claude/skills/...
@@ -244,7 +244,7 @@ flowchart LR
   ```text
   WARNING: 2 links that aiplam made are not ignored by git, so they could be committed; but links belong to each
   machine (they lead to where each one keeps its playbooks, and a Windows clone cannot use them). Add these lines to
-  '~/Workspace/acme/webshop/.gitignore' (aiplam never changes it):
+  '~/Work/acme/webshop/.gitignore' (aiplam never changes it):
     /.claude/skills/acme-*
     /.claude/agents/acme-*
   ```
@@ -266,7 +266,7 @@ the managed folder, aiplam can link the skills of the modules being worked on in
 registering each module as a playbook, and grouping related modules in profiles:
 
 ```bash
-# all run from the monorepo's top folder, ~/Workspace/shop
+# all run from the monorepo's top folder, ~/Work/shop
 aiplam init . --folder skills:.agents/skills --profile finance --profile discovery
 
 # aiplam add <playbook name> <module folder> -p <profile> \

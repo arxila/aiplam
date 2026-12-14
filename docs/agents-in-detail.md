@@ -59,7 +59,7 @@ acme-ai-playbook/subagents/
 For example, for Copilot:
 
 ```bash
-aiplam add acme ~/Workspace/acme-ai-playbook \
+aiplam add acme ~/Work/acme-ai-playbook \
     -f 'subagents:subagents:acme-*.agent.md' \
     -f 'instructions:instructions:acme-*.instructions.md'
 ```
@@ -79,8 +79,8 @@ other artifact (`acme-guidelines.md`), which agents load besides the main instru
  .claude/
  ├── CLAUDE.md                     the user's own: aiplam never touches it
  └── rules/                        Claude Code reads the files here, besides CLAUDE.md
-     ├── acme-guidelines.md   ──►  ~/Workspace/acme-ai-playbook/rules/acme-guidelines.md
-     ├── tools-guidelines.md  ──►  ~/Workspace/tools-ai-playbook/rules/tools-guidelines.md
+     ├── acme-guidelines.md   ──►  ~/Work/acme-ai-playbook/rules/acme-guidelines.md
+     ├── tools-guidelines.md  ──►  ~/Work/tools-ai-playbook/rules/tools-guidelines.md
      └── my-rules.md               the user's own: left alone
 ```
 

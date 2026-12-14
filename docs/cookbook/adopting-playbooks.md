@@ -23,10 +23,10 @@ flowchart TB
 ## The result
 
 ```text
-~/Workspace/webshop/.claude/skills/
-├── acme-security  ──►  ~/Workspace/acme-ai-playbook/skills/acme-security     was a copy
-├── acme-style     ──►  ~/Workspace/acme-ai-playbook/skills/acme-style        was a copy, edited
-└── webshop-build/                                                            the project's own: untouched
+~/Work/webshop/.claude/skills/
+├── acme-security  ──►  ~/Work/acme-ai-playbook/skills/acme-security     was a copy
+├── acme-style     ──►  ~/Work/acme-ai-playbook/skills/acme-style        was a copy, edited
+└── webshop-build/                                                       the project's own: untouched
 ```
 
 ## Steps
@@ -34,7 +34,7 @@ flowchart TB
 The webshop has copies of two of the playbook's skills, committed, and one skill of its own:
 
 ```text
-$ cd ~/Workspace/webshop
+$ cd ~/Work/webshop
 $ ls .claude/skills
 acme-security
 acme-style
@@ -47,9 +47,9 @@ webshop-build
 $ aiplam init . --agent claude
 [...]
 $ aiplam add acme ../acme-ai-playbook --yes
-Managed folder: ~/Workspace/webshop
-ERROR: acme-security (skills) of playbook acme (profile 'default'): '~/Workspace/webshop/.claude/skills/acme-security' already exists and is not a link (an identical copy of the artifact: it can be removed)
-ERROR: acme-style (skills) of playbook acme (profile 'default'): '~/Workspace/webshop/.claude/skills/acme-style' already exists and is not a link (it differs from the artifact)
+Managed folder: ~/Work/webshop
+ERROR: acme-security (skills) of playbook acme (profile 'default'): '~/Work/webshop/.claude/skills/acme-security' already exists and is not a link (an identical copy of the artifact: it can be removed)
+ERROR: acme-style (skills) of playbook acme (profile 'default'): '~/Work/webshop/.claude/skills/acme-style' already exists and is not a link (it differs from the artifact)
 ERROR: playbook 'acme' was not added: remove or rename what is in the way (a link to the same artifact that aiplam did not make for this playbook is in the way too: every link belongs to a single playbook of a single profile); then try again.
 ```
 
@@ -73,11 +73,11 @@ the links must not be committed):
 ```text
 $ git rm -rq .claude/skills/acme-security .claude/skills/acme-style
 $ aiplam add acme ../acme-ai-playbook
-Managed folder: ~/Workspace/webshop
-Adding playbook acme (v1.0.0) from ~/Workspace/acme-ai-playbook to profile(s) 'default'
+Managed folder: ~/Work/webshop
+Adding playbook acme (v1.0.0) from ~/Work/acme-ai-playbook to profile(s) 'default'
 [...]
-  + ~/Workspace/webshop/.claude/skills/acme-security -> ~/Workspace/acme-ai-playbook/skills/acme-security
-  + ~/Workspace/webshop/.claude/skills/acme-style -> ~/Workspace/acme-ai-playbook/skills/acme-style
+  + ~/Work/webshop/.claude/skills/acme-security -> ~/Work/acme-ai-playbook/skills/acme-security
+  + ~/Work/webshop/.claude/skills/acme-style -> ~/Work/acme-ai-playbook/skills/acme-style
 Proceed? [y/N] y
 Added acme (profile 'default').
 $ git status --short
@@ -111,10 +111,10 @@ Remove the playbook, and get the copies back from git:
 
 ```text
 $ aiplam remove acme --yes
-Managed folder: ~/Workspace/webshop
-Removing playbook acme of profile 'default' (~/Workspace/acme-ai-playbook)
-  - ~/Workspace/webshop/.claude/skills/acme-security (playbook removed)
-  - ~/Workspace/webshop/.claude/skills/acme-style (playbook removed)
+Managed folder: ~/Work/webshop
+Removing playbook acme of profile 'default' (~/Work/acme-ai-playbook)
+  - ~/Work/webshop/.claude/skills/acme-security (playbook removed)
+  - ~/Work/webshop/.claude/skills/acme-style (playbook removed)
 Removed acme (profile 'default').
 $ git restore --staged --worktree .claude/skills
 $ ls .claude/skills

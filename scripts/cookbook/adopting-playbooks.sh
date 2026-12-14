@@ -23,12 +23,12 @@
 . "$(dirname "$0")/lib.sh"
 
 # The company's playbook, and a project with copies of two of its skills, one of them edited since, and one of its own.
-A=$HOME/Workspace/acme-ai-playbook
+A=$HOME/Work/acme-ai-playbook
 playbook "$A"
 skill "$A/skills/acme-security" "Acme's security guidelines"
 skill "$A/skills/acme-style" "Acme's code style"
 commit "$A" "Acme playbook 1.0.0" v1.0.0
-P=$HOME/Workspace/webshop
+P=$HOME/Work/webshop
 playbook "$P"
 mkdir -p "$P/.claude/skills"
 cp -R "$A/skills/acme-security" "$A/skills/acme-style" "$P/.claude/skills/"

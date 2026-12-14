@@ -36,7 +36,7 @@ flowchart LR
 ## The result
 
 ```text
-~/Workspace/webshop/                          links into ~/Workspace/acme-ai-playbook/
+~/Work/webshop/                               links into ~/Work/acme-ai-playbook/
 ├── .agents/skills/acme-security          ──►  skills/acme-security
 ├── .claude/skills/acme-security          ──►  skills/acme-security
 ├── .github/skills/acme-security          ──►  skills/acme-security
@@ -52,7 +52,7 @@ flowchart LR
 agent's file:
 
 ```text
-$ cd ~/Workspace/webshop
+$ cd ~/Work/webshop
 $ find ../acme-ai-playbook -type f -not -path "*/.git/*" | sort
 ../acme-ai-playbook/skills/acme-security/SKILL.md
 ../acme-ai-playbook/subagents/claude/acme-reviewer.md
@@ -66,8 +66,8 @@ and a subagents kind for each agent, into its folder:
 ```text
 $ aiplam init . --folder skills:.agents/skills,skills:.claude/skills,skills:.github/skills \
   --folder claude-agents:.claude/agents,copilot-agents:.github/agents,codex-agents:.codex/agents
-Managed folder: ~/Workspace/webshop
-Created profile 'default' (~/Workspace/webshop/.aiplam/default.yaml), with agent custom, enabled
+Managed folder: ~/Work/webshop
+Created profile 'default' (~/Work/webshop/.aiplam/default.yaml), with agent custom, enabled
 Target folders (where the artifacts of each kind are linked, relative to the managed folder):
   skills: .agents/skills, .claude/skills, .github/skills
   claude-agents: .claude/agents
@@ -82,21 +82,21 @@ kind to a subfolder of the playbook, and the files there that it links:
 ```text
 $ aiplam add acme ../acme-ai-playbook --folder 'claude-agents:subagents/claude:acme-*.md' \
   --folder 'copilot-agents:subagents/copilot:acme-*.agent.md' --folder 'codex-agents:subagents/codex:acme-*.toml'
-Managed folder: ~/Workspace/webshop
-Adding playbook acme (v1.0.0) from ~/Workspace/acme-ai-playbook to profile(s) 'default'
+Managed folder: ~/Work/webshop
+Adding playbook acme (v1.0.0) from ~/Work/acme-ai-playbook to profile(s) 'default'
   profile 'default':
-    skills: ~/Workspace/acme-ai-playbook/skills, format 'acme-*': 1 artifact(s)
-    claude-agents: ~/Workspace/acme-ai-playbook/subagents/claude, format 'acme-*.md': 1 artifact(s)
-    copilot-agents: ~/Workspace/acme-ai-playbook/subagents/copilot, format 'acme-*.agent.md': 1 artifact(s)
-    codex-agents: ~/Workspace/acme-ai-playbook/subagents/codex, format 'acme-*.toml': 1 artifact(s)
-  + ~/Workspace/webshop/.agents/skills/acme-security -> ~/Workspace/acme-ai-playbook/skills/acme-security
-  + ~/Workspace/webshop/.claude/skills/acme-security -> ~/Workspace/acme-ai-playbook/skills/acme-security
-  + ~/Workspace/webshop/.github/skills/acme-security -> ~/Workspace/acme-ai-playbook/skills/acme-security
-  + ~/Workspace/webshop/.claude/agents/acme-reviewer.md -> ~/Workspace/acme-ai-playbook/subagents/claude/acme-reviewer.md
-  + ~/Workspace/webshop/.github/agents/acme-reviewer.agent.md -> ~/Workspace/acme-ai-playbook/subagents/copilot/acme-reviewer.agent.md
-  + ~/Workspace/webshop/.codex/agents/acme-reviewer.toml -> ~/Workspace/acme-ai-playbook/subagents/codex/acme-reviewer.toml
+    skills: ~/Work/acme-ai-playbook/skills, format 'acme-*': 1 artifact(s)
+    claude-agents: ~/Work/acme-ai-playbook/subagents/claude, format 'acme-*.md': 1 artifact(s)
+    copilot-agents: ~/Work/acme-ai-playbook/subagents/copilot, format 'acme-*.agent.md': 1 artifact(s)
+    codex-agents: ~/Work/acme-ai-playbook/subagents/codex, format 'acme-*.toml': 1 artifact(s)
+  + ~/Work/webshop/.agents/skills/acme-security -> ~/Work/acme-ai-playbook/skills/acme-security
+  + ~/Work/webshop/.claude/skills/acme-security -> ~/Work/acme-ai-playbook/skills/acme-security
+  + ~/Work/webshop/.github/skills/acme-security -> ~/Work/acme-ai-playbook/skills/acme-security
+  + ~/Work/webshop/.claude/agents/acme-reviewer.md -> ~/Work/acme-ai-playbook/subagents/claude/acme-reviewer.md
+  + ~/Work/webshop/.github/agents/acme-reviewer.agent.md -> ~/Work/acme-ai-playbook/subagents/copilot/acme-reviewer.agent.md
+  + ~/Work/webshop/.codex/agents/acme-reviewer.toml -> ~/Work/acme-ai-playbook/subagents/codex/acme-reviewer.toml
 Proceed? [y/N] y
-WARNING: 6 links that aiplam made are not ignored by git, so they could be committed; but links belong to each machine (they lead to where each one keeps its playbooks, and a Windows clone cannot use them). Add these lines to '~/Workspace/webshop/.gitignore' (aiplam never changes it):
+WARNING: 6 links that aiplam made are not ignored by git, so they could be committed; but links belong to each machine (they lead to where each one keeps its playbooks, and a Windows clone cannot use them). Add these lines to '~/Work/webshop/.gitignore' (aiplam never changes it):
   /.agents/skills/acme-*
   /.claude/skills/acme-*
   /.github/skills/acme-*
@@ -131,10 +131,10 @@ like the kind (`skills`) and the format `acme-*`.
 
 ```text
 $ aiplam remove acme --yes
-Managed folder: ~/Workspace/webshop
-Removing playbook acme of profile 'default' (~/Workspace/acme-ai-playbook)
+Managed folder: ~/Work/webshop
+Removing playbook acme of profile 'default' (~/Work/acme-ai-playbook)
 [...]
-  - ~/Workspace/webshop/.codex (empty folder removed)
+  - ~/Work/webshop/.codex (empty folder removed)
 Removed acme (profile 'default').
 $ rm -r .aiplam
 ```

@@ -23,7 +23,7 @@
 . "$(dirname "$0")/lib.sh"
 
 # The developer's own playbook, a git clone at v1.0.0: two skills and a rule, no AGENTS.md (playbooks ship none).
-P=$HOME/Workspace/my-playbook
+P=$HOME/Work/my-playbook
 playbook "$P"
 skill "$P/skills/my-commit" "Write commit messages the way I like them"
 skill "$P/skills/my-review" "Review a change before I push it"
@@ -35,7 +35,7 @@ step "Make the home folder a managed folder, for both agents"
 run 'aiplam init --user --folder skills:.claude/skills,skills:.agents/skills,rules:.claude/rules'
 
 step "Register the playbook"
-ask 'aiplam add my ~/Workspace/my-playbook'
+ask 'aiplam add my ~/Work/my-playbook'
 
 step "What is linked"
 run 'aiplam list'
@@ -46,7 +46,7 @@ run 'readlink ~/.claude/skills/my-commit ~/.agents/skills/my-commit'
 step "A new skill"
 skill "$P/skills/my-test" "Write the tests first"
 commit "$P" "Add my-test" v1.1.0
-run 'git -C ~/Workspace/my-playbook log --oneline -1'
+run 'git -C ~/Work/my-playbook log --oneline -1'
 run 'aiplam status'
 run 'aiplam update my --yes'
 

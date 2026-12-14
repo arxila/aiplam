@@ -30,7 +30,7 @@ flowchart TB
 ## The result
 
 ```text
-~/Workspace/shop/
+~/Work/shop/
 ├── .aiplam/                       the profiles 'checkout' and 'discovery': committed
 ├── .gitignore                     ignores the links
 ├── billing/.agents/skills/billing-invoices/
@@ -47,26 +47,26 @@ it keeps the `.gitignore` to one line per module and target folder.
 
 ## Steps
 
-The repository is a clone at `~/Workspace/shop`; every command runs in its top folder.
+The repository is a clone at `~/Work/shop`; every command runs in its top folder.
 
 **1. One profile per area, each module a playbook.** The repository becomes a managed folder with two profiles,
 linking skills for Codex (`.agents/skills`) and Claude Code (`.claude/skills`). Each module is registered in its
 area's profile, with `--folder` saying where its skills are:
 
 ```text
-$ cd ~/Workspace/shop
+$ cd ~/Work/shop
 $ aiplam init . --folder skills:.agents/skills,skills:.claude/skills --profile checkout,discovery
-Managed folder: ~/Workspace/shop
-Created profile 'checkout' (~/Workspace/shop/.aiplam/checkout.yaml), with agent custom, enabled
-Created profile 'discovery' (~/Workspace/shop/.aiplam/discovery.yaml), with agent custom, enabled
+Managed folder: ~/Work/shop
+Created profile 'checkout' (~/Work/shop/.aiplam/checkout.yaml), with agent custom, enabled
+Created profile 'discovery' (~/Work/shop/.aiplam/discovery.yaml), with agent custom, enabled
 [...]
 $ aiplam add billing billing --profile checkout --folder skills:.agents/skills
-Managed folder: ~/Workspace/shop
-Adding playbook billing (branch: main) from ~/Workspace/shop/billing to profile(s) 'checkout'
+Managed folder: ~/Work/shop
+Adding playbook billing (branch: main) from ~/Work/shop/billing to profile(s) 'checkout'
   profile 'checkout':
-    skills: ~/Workspace/shop/billing/.agents/skills, format 'billing-*': 1 artifact(s)
-  + ~/Workspace/shop/.agents/skills/billing-invoices -> ~/Workspace/shop/billing/.agents/skills/billing-invoices
-  + ~/Workspace/shop/.claude/skills/billing-invoices -> ~/Workspace/shop/billing/.agents/skills/billing-invoices
+    skills: ~/Work/shop/billing/.agents/skills, format 'billing-*': 1 artifact(s)
+  + ~/Work/shop/.agents/skills/billing-invoices -> ~/Work/shop/billing/.agents/skills/billing-invoices
+  + ~/Work/shop/.claude/skills/billing-invoices -> ~/Work/shop/billing/.agents/skills/billing-invoices
 Proceed? [y/N] y
 [...]
 Added billing (profile 'checkout').
@@ -81,7 +81,7 @@ question).
 ```text
 $ aiplam status
 [...]
-WARNING: 6 links that aiplam made are not ignored by git, so they could be committed; but links belong to each machine (they lead to where each one keeps its playbooks, and a Windows clone cannot use them). Add these lines to '~/Workspace/shop/.gitignore' (aiplam never changes it):
+WARNING: 6 links that aiplam made are not ignored by git, so they could be committed; but links belong to each machine (they lead to where each one keeps its playbooks, and a Windows clone cannot use them). Add these lines to '~/Work/shop/.gitignore' (aiplam never changes it):
   /.agents/skills/billing-*
   /.agents/skills/checkout-*
   /.claude/skills/billing-*
@@ -104,20 +104,20 @@ $ git status --short
 
 ```text
 $ aiplam profile switch checkout --yes
-Managed folder: ~/Workspace/shop
+Managed folder: ~/Work/shop
 Disabling 'discovery'
-  - ~/Workspace/shop/.agents/skills/search-index (profile disabled)
-  - ~/Workspace/shop/.claude/skills/search-index (profile disabled)
+  - ~/Work/shop/.agents/skills/search-index (profile disabled)
+  - ~/Work/shop/.claude/skills/search-index (profile disabled)
 Enabled profiles: 'checkout'.
 $ aiplam profile switch discovery --yes
-Managed folder: ~/Workspace/shop
+Managed folder: ~/Work/shop
 Disabling 'checkout'; enabling 'discovery'
-  - ~/Workspace/shop/.agents/skills/billing-invoices (profile disabled)
-  - ~/Workspace/shop/.claude/skills/billing-invoices (profile disabled)
-  - ~/Workspace/shop/.agents/skills/checkout-cart (profile disabled)
-  - ~/Workspace/shop/.claude/skills/checkout-cart (profile disabled)
-  + ~/Workspace/shop/.agents/skills/search-index -> ~/Workspace/shop/search/.agents/skills/search-index
-  + ~/Workspace/shop/.claude/skills/search-index -> ~/Workspace/shop/search/.agents/skills/search-index
+  - ~/Work/shop/.agents/skills/billing-invoices (profile disabled)
+  - ~/Work/shop/.claude/skills/billing-invoices (profile disabled)
+  - ~/Work/shop/.agents/skills/checkout-cart (profile disabled)
+  - ~/Work/shop/.claude/skills/checkout-cart (profile disabled)
+  + ~/Work/shop/.agents/skills/search-index -> ~/Work/shop/search/.agents/skills/search-index
+  + ~/Work/shop/.claude/skills/search-index -> ~/Work/shop/search/.agents/skills/search-index
 Enabled profiles: 'discovery'.
 ```
 
@@ -133,10 +133,10 @@ $ cat .git/hooks/post-merge
 #!/bin/sh
 aiplam update --all --yes
 $ git pull -q
-Managed folder: ~/Workspace/shop
-Updating playbook search of profile 'discovery' (branch: main) from ~/Workspace/shop/search
-  + ~/Workspace/shop/.agents/skills/search-ranking -> ~/Workspace/shop/search/.agents/skills/search-ranking
-  + ~/Workspace/shop/.claude/skills/search-ranking -> ~/Workspace/shop/search/.agents/skills/search-ranking
+Managed folder: ~/Work/shop
+Updating playbook search of profile 'discovery' (branch: main) from ~/Work/shop/search
+  + ~/Work/shop/.agents/skills/search-ranking -> ~/Work/shop/search/.agents/skills/search-ranking
+  + ~/Work/shop/.claude/skills/search-ranking -> ~/Work/shop/search/.agents/skills/search-ranking
 Updated search (profile 'discovery').
 ```
 
@@ -145,9 +145,9 @@ A colleague had added `search-ranking` to the search module: it is linked as the
 **5. A colleague's clone.** A new clone has the profiles, and none enabled; `status` says what to do:
 
 ```text
-$ cd ~/Workspace/shop-2
+$ cd ~/Work/shop-2
 $ aiplam status
-Managed folder: ~/Workspace/shop-2
+Managed folder: ~/Work/shop-2
   user managed folder (the home folder): no
   git repository: yes, the managed folder is its root
   enabled profiles: none
@@ -155,12 +155,12 @@ Managed folder: ~/Workspace/shop-2
 Everything is up to date.
 No profile is enabled: enable one with 'aiplam profile enable <profile>' ('aiplam profile list' lists them).
 $ aiplam profile enable checkout --yes
-Managed folder: ~/Workspace/shop-2
+Managed folder: ~/Work/shop-2
 Enabling 'checkout'
-  + ~/Workspace/shop-2/.agents/skills/billing-invoices -> ~/Workspace/shop-2/billing/.agents/skills/billing-invoices
-  + ~/Workspace/shop-2/.claude/skills/billing-invoices -> ~/Workspace/shop-2/billing/.agents/skills/billing-invoices
-  + ~/Workspace/shop-2/.agents/skills/checkout-cart -> ~/Workspace/shop-2/checkout/.agents/skills/checkout-cart
-  + ~/Workspace/shop-2/.claude/skills/checkout-cart -> ~/Workspace/shop-2/checkout/.agents/skills/checkout-cart
+  + ~/Work/shop-2/.agents/skills/billing-invoices -> ~/Work/shop-2/billing/.agents/skills/billing-invoices
+  + ~/Work/shop-2/.claude/skills/billing-invoices -> ~/Work/shop-2/billing/.agents/skills/billing-invoices
+  + ~/Work/shop-2/.agents/skills/checkout-cart -> ~/Work/shop-2/checkout/.agents/skills/checkout-cart
+  + ~/Work/shop-2/.claude/skills/checkout-cart -> ~/Work/shop-2/checkout/.agents/skills/checkout-cart
 Enabled profiles: 'checkout'.
 ```
 
@@ -188,11 +188,11 @@ In each clone, disable the enabled profiles: their links are removed, and the fo
 
 ```text
 $ aiplam profile disable checkout --yes
-Managed folder: ~/Workspace/shop-2
+Managed folder: ~/Work/shop-2
 Disabling 'checkout'
-  - ~/Workspace/shop-2/.agents/skills/billing-invoices (profile disabled)
+  - ~/Work/shop-2/.agents/skills/billing-invoices (profile disabled)
 [...]
-  - ~/Workspace/shop-2/.claude (empty folder removed)
+  - ~/Work/shop-2/.claude (empty folder removed)
 No profile is enabled now.
 ```
 

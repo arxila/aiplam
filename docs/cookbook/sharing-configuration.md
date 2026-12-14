@@ -41,17 +41,17 @@ On every developer's machine, the project and its playbooks are cloned side by s
 it:
 
 ```text
-$ cd ~/Workspace/webshop
+$ cd ~/Work/webshop
 $ aiplam init . --agent claude
 [...]
 $ aiplam add acme ../acme-ai-playbook
-Managed folder: ~/Workspace/webshop
-Adding playbook acme (v1.0.0) from ~/Workspace/acme-ai-playbook to profile(s) 'default'
+Managed folder: ~/Work/webshop
+Adding playbook acme (v1.0.0) from ~/Work/acme-ai-playbook to profile(s) 'default'
 [...]
-  + ~/Workspace/webshop/.claude/skills/acme-security -> ~/Workspace/acme-ai-playbook/skills/acme-security
-  + ~/Workspace/webshop/.claude/skills/acme-style -> ~/Workspace/acme-ai-playbook/skills/acme-style
+  + ~/Work/webshop/.claude/skills/acme-security -> ~/Work/acme-ai-playbook/skills/acme-security
+  + ~/Work/webshop/.claude/skills/acme-style -> ~/Work/acme-ai-playbook/skills/acme-style
 Proceed? [y/N] y
-WARNING: 2 links that aiplam made are not ignored by git, so they could be committed; but links belong to each machine (they lead to where each one keeps its playbooks, and a Windows clone cannot use them). Add these lines to '~/Workspace/webshop/.gitignore' (aiplam never changes it):
+WARNING: 2 links that aiplam made are not ignored by git, so they could be committed; but links belong to each machine (they lead to where each one keeps its playbooks, and a Windows clone cannot use them). Add these lines to '~/Work/webshop/.gitignore' (aiplam never changes it):
   /.claude/skills/acme-*
 Added acme (profile 'default').
 ```

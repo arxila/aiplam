@@ -24,14 +24,14 @@
 
 # A monorepo on a git server, each module with skills of its own, named after the module.
 quiet 'git init -q --bare -b main --template= ~/git-server/shop.git'
-quiet 'git clone -q --template= ~/git-server/shop.git ~/Workspace/shop'
-M=$HOME/Workspace/shop
+quiet 'git clone -q --template= ~/git-server/shop.git ~/Work/shop'
+M=$HOME/Work/shop
 skill "$M/billing/.agents/skills/billing-invoices" "How invoices are numbered and stored"
 skill "$M/checkout/.agents/skills/checkout-cart" "How the cart keeps prices and stock"
 skill "$M/search/.agents/skills/search-index" "How the product index is rebuilt"
 printf '# Shop\n' >"$M/README.md"
 commit "$M" "Shop"
-quiet 'git -C ~/Workspace/shop push -q origin main'
+quiet 'git -C ~/Work/shop push -q origin main'
 cd "$M"
 
 step "One profile per area, each module a playbook"
@@ -68,8 +68,8 @@ run 'aiplam list'
 
 step "A colleague's clone"
 quiet 'rm -rf ~/colleague-shop'
-quiet 'git clone -q --template= ~/git-server/shop.git ~/Workspace/shop-2'
-cd "$HOME/Workspace/shop-2"
+quiet 'git clone -q --template= ~/git-server/shop.git ~/Work/shop-2'
+cd "$HOME/Work/shop-2"
 run 'aiplam status'
 run 'aiplam profile enable checkout --yes'
 

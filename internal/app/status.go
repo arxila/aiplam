@@ -57,7 +57,7 @@ when git is not in the PATH or fails).
 
 Examples:
   aiplam status
-  aiplam status ~/Workspace/thymeleaf
+  aiplam status ~/Work/thymeleaf
   aiplam status --user
 `
 

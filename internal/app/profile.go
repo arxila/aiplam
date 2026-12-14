@@ -83,7 +83,7 @@ Agent templates, and their target folders (in a project, in the user managed fol
 ` + templatesHelp() + `
 Examples:
   aiplam profile add acme --agent claude                       # a profile for the work for client Acme
-  aiplam add acme ~/Workspace/acme-ai-playbook --profile acme
+  aiplam add acme ~/Work/acme-ai-playbook --profile acme
   aiplam profile enable acme                                   # link Acme's playbooks too
   aiplam profile switch acme                                   # work only on Acme: disable the other profiles
   aiplam profile switch default,acme                           # enable exactly default and acme

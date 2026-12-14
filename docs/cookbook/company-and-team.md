@@ -15,28 +15,28 @@ config:
 ---
 flowchart LR
     claude(["Claude Code<br><i>(in every project)</i>"]) -- reads --> skills["<code>~/.claude/skills</code><br><code>acme-*</code> and <code>payments-*</code>"]
-    skills -- links --> acme["<b>company playbook</b> <code>acme</code><br><code>~/Workspace/acme-ai-playbook</code><br><i>(at the tag you chose: <code>v1.1.0</code>)</i>"]
-    skills -- links --> payments["<b>team playbook</b> <code>payments</code><br><code>~/Workspace/payments-ai-playbook</code><br><i>(at the tag you chose: <code>v1.0.0</code>)</i>"]
+    skills -- links --> acme["<b>company playbook</b> <code>acme</code><br><code>~/Work/acme-ai-playbook</code><br><i>(at the tag you chose: <code>v1.1.0</code>)</i>"]
+    skills -- links --> payments["<b>team playbook</b> <code>payments</code><br><code>~/Work/payments-ai-playbook</code><br><i>(at the tag you chose: <code>v1.0.0</code>)</i>"]
 ```
 
 ## The result
 
 ```text
 ~/
-├── Workspace/
+├── Work/
 │   ├── acme-ai-playbook/          the company's playbook, checked out at v1.1.0
 │   └── payments-ai-playbook/      the team's playbook, checked out at v1.0.0
 └── .claude/skills/
-    ├── acme-logging      ──►  ~/Workspace/acme-ai-playbook/skills/acme-logging
-    ├── acme-security     ──►  ~/Workspace/acme-ai-playbook/skills/acme-security
-    └── payments-refunds  ──►  ~/Workspace/payments-ai-playbook/skills/payments-refunds
+    ├── acme-logging      ──►  ~/Work/acme-ai-playbook/skills/acme-logging
+    ├── acme-security     ──►  ~/Work/acme-ai-playbook/skills/acme-security
+    └── payments-refunds  ──►  ~/Work/payments-ai-playbook/skills/payments-refunds
 ```
 
 Each playbook names its artifacts after itself (`acme-*`, `payments-*`), so they never get in each other's way.
 
 ## Steps
 
-Both playbooks are clones in `~/Workspace`. The company's is at `v1.0.0`, with `acme-security` and `acme-style`;
+Both playbooks are clones in `~/Work`. The company's is at `v1.0.0`, with `acme-security` and `acme-style`;
 `v1.1.0` is already fetched, but not checked out.
 
 **1. Register both, in the home folder.** A profile from the Claude Code template, then one `add` for each
@@ -47,21 +47,21 @@ $ aiplam init --user --agent claude
 Managed folder: ~ (user managed folder)
 Created profile 'default' (~/.aiplam/default.yaml), with agent claude, enabled
 [...]
-$ aiplam add acme ~/Workspace/acme-ai-playbook
+$ aiplam add acme ~/Work/acme-ai-playbook
 Managed folder: ~ (user managed folder)
-Adding playbook acme (v1.0.0) from ~/Workspace/acme-ai-playbook to profile(s) 'default'
+Adding playbook acme (v1.0.0) from ~/Work/acme-ai-playbook to profile(s) 'default'
   profile 'default':
-    skills: ~/Workspace/acme-ai-playbook/skills, format 'acme-*': 2 artifact(s)
-    subagents: ~/Workspace/acme-ai-playbook/subagents, format 'acme-*': not found
-    commands: ~/Workspace/acme-ai-playbook/commands, format 'acme-*': not found
-    rules: ~/Workspace/acme-ai-playbook/rules, format 'acme-*': not found
-  + ~/.claude/skills/acme-security -> ~/Workspace/acme-ai-playbook/skills/acme-security
-  + ~/.claude/skills/acme-style -> ~/Workspace/acme-ai-playbook/skills/acme-style
+    skills: ~/Work/acme-ai-playbook/skills, format 'acme-*': 2 artifact(s)
+    subagents: ~/Work/acme-ai-playbook/subagents, format 'acme-*': not found
+    commands: ~/Work/acme-ai-playbook/commands, format 'acme-*': not found
+    rules: ~/Work/acme-ai-playbook/rules, format 'acme-*': not found
+  + ~/.claude/skills/acme-security -> ~/Work/acme-ai-playbook/skills/acme-security
+  + ~/.claude/skills/acme-style -> ~/Work/acme-ai-playbook/skills/acme-style
 Proceed? [y/N] y
 Added acme (profile 'default').
 ```
 
-The team's playbook is added the same way (`aiplam add payments ~/Workspace/payments-ai-playbook --yes`; `--yes`
+The team's playbook is added the same way (`aiplam add payments ~/Work/payments-ai-playbook --yes`; `--yes`
 skips the question). Then both are listed, each with its version:
 
 ```text
@@ -83,7 +83,7 @@ Profile default (agent claude)
 anything. `aiplam status` then says what the new version changes, before anything changes:
 
 ```text
-$ git -C ~/Workspace/acme-ai-playbook checkout -q v1.1.0
+$ git -C ~/Work/acme-ai-playbook checkout -q v1.1.0
 $ aiplam status
 Managed folder: ~
   user managed folder (the home folder): yes
@@ -91,7 +91,7 @@ Managed folder: ~
   enabled profiles:
     default: agent claude (~/.aiplam/default.yaml)
 WARNING: 'aiplam update acme' would remove ~/.claude/skills/acme-style (broken link: its artifact no longer exists)
-WARNING: 'aiplam update acme' would link ~/.claude/skills/acme-logging -> ~/Workspace/acme-ai-playbook/skills/acme-logging
+WARNING: 'aiplam update acme' would link ~/.claude/skills/acme-logging -> ~/Work/acme-ai-playbook/skills/acme-logging
 
 2 item(s) need attention; see the warnings above.
 ```
@@ -103,9 +103,9 @@ WARNING: 'aiplam update acme' would link ~/.claude/skills/acme-logging -> ~/Work
 ```text
 $ aiplam update acme --yes
 Managed folder: ~ (user managed folder)
-Updating playbook acme of profile 'default' (v1.1.0) from ~/Workspace/acme-ai-playbook
+Updating playbook acme of profile 'default' (v1.1.0) from ~/Work/acme-ai-playbook
   - ~/.claude/skills/acme-style (broken link: its artifact no longer exists)
-  + ~/.claude/skills/acme-logging -> ~/Workspace/acme-ai-playbook/skills/acme-logging
+  + ~/.claude/skills/acme-logging -> ~/Work/acme-ai-playbook/skills/acme-logging
 Updated acme (profile 'default').
 $ aiplam list
 [...]
@@ -121,13 +121,13 @@ read the user-level folders and the project's together, and would load each skil
 changes nothing:
 
 ```text
-$ cd ~/Workspace/webshop
+$ cd ~/Work/webshop
 $ aiplam init . --agent claude
 [...]
 $ aiplam add acme ../acme-ai-playbook --yes
-Managed folder: ~/Workspace/webshop
-ERROR: '~/Workspace/webshop/.claude/skills/acme-logging' would duplicate '~/.claude/skills/acme-logging', linked by playbook acme (profile 'default') of the user managed folder: agents would read it twice
-ERROR: '~/Workspace/webshop/.claude/skills/acme-security' would duplicate '~/.claude/skills/acme-security', linked by playbook acme (profile 'default') of the user managed folder: agents would read it twice
+Managed folder: ~/Work/webshop
+ERROR: '~/Work/webshop/.claude/skills/acme-logging' would duplicate '~/.claude/skills/acme-logging', linked by playbook acme (profile 'default') of the user managed folder: agents would read it twice
+ERROR: '~/Work/webshop/.claude/skills/acme-security' would duplicate '~/.claude/skills/acme-security', linked by playbook acme (profile 'default') of the user managed folder: agents would read it twice
 ERROR: playbook 'acme' was not added: remove it from the user managed folder, or use it only there.
 ```
 

@@ -95,7 +95,7 @@ Examples:
   aiplam init --user --agent claude                 # ~/.aiplam, with a profile for Claude Code (~/.claude/...)
   aiplam init . --agent junie:standard              # Junie, with skills in .agents/skills
   aiplam init . --folder skills:.agents/skills,rules:.junie/rules --profile backend
-  aiplam init ~/Workspace/thymeleaf --agent claude --profile work,personal
+  aiplam init ~/Work/thymeleaf --agent claude --profile work,personal
 `
 
 func (a *App) cmdInit(args []string) (err error) {
@@ -285,7 +285,7 @@ Options:
 
 Examples:
   aiplam add arxila .                                          # the current folder: skills/, subagents/... in it
-  aiplam add arxila ~/Workspace/arxila-ai-playbook --folder skills:ai/skills --folder subagents:agents
+  aiplam add arxila ~/Work/arxila-ai-playbook --folder skills:ai/skills --folder subagents:agents
   aiplam add team ../team-playbook --folder skills:.          # skills named team-* at the playbook's root
   aiplam add acme . -f 'subagents:agents:acme-*.agent.md'      # only the subagents in GitHub Copilot's format
   aiplam add acme ../acme-ai-playbook --profile acme,acme-ci   # in profiles 'acme' and 'acme-ci'
@@ -492,7 +492,7 @@ Options:
   -y, --yes                   change the links without asking (needed without a terminal, as in git hooks)
 
 Examples:
-  cd ~/Workspace/arxila-ai-playbook
+  cd ~/Work/arxila-ai-playbook
   git checkout v1.3.0
   aiplam update                # the playbook registered for the current folder
   aiplam update arxila

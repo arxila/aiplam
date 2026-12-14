@@ -26,20 +26,20 @@ On Tuesday, with the profiles `common` and `globex` enabled:
 ```text
 ~/
 ├── .aiplam/                     the profiles: common, initech, globex
-├── Workspace/
+├── Work/
 │   ├── my-ai-playbook/          your own skills
 │   ├── initech-ai-playbook/
 │   └── globex-ai-playbook/
 └── .claude/skills/
-    ├── my-commit      ──►  ~/Workspace/my-ai-playbook/skills/my-commit
-    └── globex-deploy  ──►  ~/Workspace/globex-ai-playbook/skills/globex-deploy
+    ├── my-commit      ──►  ~/Work/my-ai-playbook/skills/my-commit
+    └── globex-deploy  ──►  ~/Work/globex-ai-playbook/skills/globex-deploy
 ```
 
 Initech's skills are not linked at all, so no agent session can load them.
 
 ## Steps
 
-The three playbooks are clones in `~/Workspace`, each named after its owner: `my`, `initech`, `globex`.
+The three playbooks are clones in `~/Work`, each named after its owner: `my`, `initech`, `globex`.
 
 **1. A profile for every client, and one for all of them.** The home folder becomes a managed folder with a
 profile `common`, for Claude Code, with your own playbook:
@@ -49,11 +49,11 @@ $ aiplam init --user --agent claude --profile common
 Managed folder: ~ (user managed folder)
 Created profile 'common' (~/.aiplam/common.yaml), with agent claude, enabled
 [...]
-$ aiplam add my ~/Workspace/my-ai-playbook
+$ aiplam add my ~/Work/my-ai-playbook
 Managed folder: ~ (user managed folder)
-Adding playbook my (v1.0.0) from ~/Workspace/my-ai-playbook to profile(s) 'common'
+Adding playbook my (v1.0.0) from ~/Work/my-ai-playbook to profile(s) 'common'
 [...]
-  + ~/.claude/skills/my-commit -> ~/Workspace/my-ai-playbook/skills/my-commit
+  + ~/.claude/skills/my-commit -> ~/Work/my-ai-playbook/skills/my-commit
 Proceed? [y/N] y
 Added my (profile 'common').
 ```
@@ -65,9 +65,9 @@ $ aiplam profile add initech --agent claude
 Managed folder: ~ (user managed folder)
 Created profile 'initech' (~/.aiplam/initech.yaml), with agent claude, not enabled. Target folders:
 [...]
-$ aiplam add initech ~/Workspace/initech-ai-playbook --profile initech --yes
+$ aiplam add initech ~/Work/initech-ai-playbook --profile initech --yes
 Managed folder: ~ (user managed folder)
-Adding playbook initech (v1.0.0) from ~/Workspace/initech-ai-playbook to profile(s) 'initech'
+Adding playbook initech (v1.0.0) from ~/Work/initech-ai-playbook to profile(s) 'initech'
 [...]
 Nothing was linked in profile 'initech': profile 'initech' is not enabled (its playbooks are linked when it is enabled with 'aiplam profile enable initech').
 Added initech (profile 'initech').
@@ -89,8 +89,8 @@ Managed folder: ~ (user managed folder)
 $ aiplam profile switch common,initech --yes
 Managed folder: ~ (user managed folder)
 Enabling 'initech'
-  + ~/.claude/skills/initech-deploy -> ~/Workspace/initech-ai-playbook/skills/initech-deploy
-  + ~/.claude/skills/initech-tickets -> ~/Workspace/initech-ai-playbook/skills/initech-tickets
+  + ~/.claude/skills/initech-deploy -> ~/Work/initech-ai-playbook/skills/initech-deploy
+  + ~/.claude/skills/initech-tickets -> ~/Work/initech-ai-playbook/skills/initech-tickets
 Enabled profiles: 'common', 'initech'.
 ```
 
@@ -102,7 +102,7 @@ Managed folder: ~ (user managed folder)
 Disabling 'initech'; enabling 'globex'
   - ~/.claude/skills/initech-deploy (profile disabled)
   - ~/.claude/skills/initech-tickets (profile disabled)
-  + ~/.claude/skills/globex-deploy -> ~/Workspace/globex-ai-playbook/skills/globex-deploy
+  + ~/.claude/skills/globex-deploy -> ~/Work/globex-ai-playbook/skills/globex-deploy
 Enabled profiles: 'common', 'globex'.
 $ aiplam list
 [...]

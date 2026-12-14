@@ -23,7 +23,7 @@
 . "$(dirname "$0")/lib.sh"
 
 # The company's playbook: v1.0.0, then v1.1.0 (acme-style replaced by acme-logging), fetched but not checked out.
-A=$HOME/Workspace/acme-ai-playbook
+A=$HOME/Work/acme-ai-playbook
 playbook "$A"
 skill "$A/skills/acme-security" "Acme's security guidelines" 1.0
 skill "$A/skills/acme-style" "Acme's code style" 1.0
@@ -34,26 +34,26 @@ skill "$A/skills/acme-logging" "Acme's logging rules" 1.0
 commit "$A" "Acme playbook 1.1.0" v1.1.0
 git -C "$A" checkout -q v1.0.0
 # The team's playbook.
-T=$HOME/Workspace/payments-ai-playbook
+T=$HOME/Work/payments-ai-playbook
 playbook "$T"
 skill "$T/skills/payments-refunds" "How the payments team handles refunds"
 commit "$T" "Payments playbook 1.0.0" v1.0.0
 
 step "Both playbooks, in the home folder"
 run 'aiplam init --user --agent claude'
-ask 'aiplam add acme ~/Workspace/acme-ai-playbook'
-run 'aiplam add payments ~/Workspace/payments-ai-playbook --yes'
+ask 'aiplam add acme ~/Work/acme-ai-playbook'
+run 'aiplam add payments ~/Work/payments-ai-playbook --yes'
 run 'aiplam list'
 
 step "The company releases v1.1.0"
-run 'git -C ~/Workspace/acme-ai-playbook checkout -q v1.1.0'
+run 'git -C ~/Work/acme-ai-playbook checkout -q v1.1.0'
 run 'aiplam status'
 run 'aiplam update acme --yes'
 run 'aiplam list'
 
 step "Not in a project as well"
-quiet 'git init -q -b main --template= ~/Workspace/webshop'
-cd "$HOME/Workspace/webshop"
+quiet 'git init -q -b main --template= ~/Work/webshop'
+cd "$HOME/Work/webshop"
 run 'aiplam init . --agent claude'
 run 'aiplam add acme ../acme-ai-playbook --yes'
 cd "$HOME"

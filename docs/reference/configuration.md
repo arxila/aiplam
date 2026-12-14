@@ -16,7 +16,7 @@ validates:
     rules: .claude/rules
   playbooks:
     - name: arxila
-      folder: Workspace/arxila/arxila-ai-playbook
+      folder: Work/arxila/arxila-ai-playbook
       mappings:
         subagents:
           folder: ai/agents

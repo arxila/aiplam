@@ -25,14 +25,14 @@
 # A git server with the project and the company's playbook; the developer's clones, side by side.
 quiet 'git init -q --bare -b main --template= ~/git-server/webshop.git'
 quiet 'git init -q --bare -b main --template= ~/git-server/acme-ai-playbook.git'
-quiet 'git clone -q --template= ~/git-server/acme-ai-playbook.git ~/Workspace/acme-ai-playbook'
-A=$HOME/Workspace/acme-ai-playbook
+quiet 'git clone -q --template= ~/git-server/acme-ai-playbook.git ~/Work/acme-ai-playbook'
+A=$HOME/Work/acme-ai-playbook
 skill "$A/skills/acme-security" "Acme's security guidelines"
 skill "$A/skills/acme-style" "Acme's code style"
 commit "$A" "Acme playbook 1.0.0" v1.0.0
-quiet 'git -C ~/Workspace/acme-ai-playbook push -q origin main v1.0.0'
-quiet 'git clone -q --template= ~/git-server/webshop.git ~/Workspace/webshop'
-P=$HOME/Workspace/webshop
+quiet 'git -C ~/Work/acme-ai-playbook push -q origin main v1.0.0'
+quiet 'git clone -q --template= ~/git-server/webshop.git ~/Work/webshop'
+P=$HOME/Work/webshop
 printf '# Webshop\n' >"$P/README.md"
 commit "$P" "Webshop"
 cd "$P"
@@ -66,14 +66,14 @@ run 'aiplam list'
 step "The configuration changes"
 # The first developer adds the team's playbook to the project.
 quiet 'git init -q --bare -b main --template= ~/git-server/payments-ai-playbook.git'
-quiet 'git clone -q --template= ~/git-server/payments-ai-playbook.git ~/Workspace/payments-ai-playbook'
-skill "$HOME/Workspace/payments-ai-playbook/skills/payments-refunds" "How the payments team handles refunds"
-commit "$HOME/Workspace/payments-ai-playbook" "Payments playbook 1.0.0" v1.0.0
-quiet 'git -C ~/Workspace/payments-ai-playbook push -q origin main v1.0.0'
-quiet 'cd ~/Workspace/webshop && aiplam add payments ../payments-ai-playbook --yes'
+quiet 'git clone -q --template= ~/git-server/payments-ai-playbook.git ~/Work/payments-ai-playbook'
+skill "$HOME/Work/payments-ai-playbook/skills/payments-refunds" "How the payments team handles refunds"
+commit "$HOME/Work/payments-ai-playbook" "Payments playbook 1.0.0" v1.0.0
+quiet 'git -C ~/Work/payments-ai-playbook push -q origin main v1.0.0'
+quiet 'cd ~/Work/webshop && aiplam add payments ../payments-ai-playbook --yes'
 printf '/.claude/skills/payments-*\n' >>"$P/.gitignore"
 commit "$P" "Add the payments playbook"
-quiet 'git -C ~/Workspace/webshop push -q origin main'
+quiet 'git -C ~/Work/webshop push -q origin main'
 cd "$HOME/src"
 quiet 'git clone -q ~/git-server/payments-ai-playbook.git'
 cd "$HOME/src/webshop"

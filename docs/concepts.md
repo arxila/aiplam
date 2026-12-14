@@ -52,7 +52,7 @@ matching folder is linked as a whole, with everything inside it:
 - aiplam does not check what an entry holds: a folder without a `SKILL.md` that matches the format is linked too.
 
 ```text
-acme-ai-playbook/          registered with: aiplam add acme ~/Workspace/acme-ai-playbook
+acme-ai-playbook/          registered with: aiplam add acme ~/Work/acme-ai-playbook
 ├── README.md              not in a kind's subfolder: not an artifact
 ├── skills/                kind skills: entries named acme-*
 │   ├── acme-review/       an artifact: the whole folder is linked
@@ -189,7 +189,7 @@ folders.
 ```bash
 aiplam init --user --folder skills:.claude/skills,skills:.agents/skills \
   --folder claude-agents:.claude/agents,codex-agents:.codex/agents
-aiplam add my ~/Workspace/my-playbook \
+aiplam add my ~/Work/my-playbook \
   -f 'claude-agents:subagents:my-*.md' -f 'codex-agents:subagents:my-*.toml'
 ```
 
@@ -205,7 +205,7 @@ A **managed folder** is a folder with a `.aiplam` folder (the **aiplam configura
   folders and the project's together, so a project cannot link what the user managed folder already links for the
   same agent (see [One owner per link](how-it-works.md#one-owner-per-link)).
 
-This is a home folder after `aiplam init --user --agent claude` and `aiplam add acme ~/Workspace/acme-ai-playbook`:
+This is a home folder after `aiplam init --user --agent claude` and `aiplam add acme ~/Work/acme-ai-playbook`:
 
 ```text
 ~/                                       the user managed folder
@@ -216,13 +216,13 @@ This is a home folder after `aiplam init --user --agent claude` and `aiplam add 
 ├── .claude/                             Claude Code reads it
 │   ├── settings.json                    not aiplam's: left alone
 │   ├── skills/                          target folder of kind skills
-│   │   ├── acme-deploy ─── link ───►    ~/Workspace/acme-ai-playbook/skills/acme-deploy/
-│   │   ├── acme-review ─── link ───►    ~/Workspace/acme-ai-playbook/skills/acme-review/
+│   │   ├── acme-deploy ─── link ───►    ~/Work/acme-ai-playbook/skills/acme-deploy/
+│   │   ├── acme-review ─── link ───►    ~/Work/acme-ai-playbook/skills/acme-review/
 │   │   └── my-own-skill/                added by hand: left alone
 │   ├── agents/                          target folder of kind subagents
-│   │   └── acme-reviewer.md ── link ──► ~/Workspace/acme-ai-playbook/subagents/acme-reviewer.md
+│   │   └── acme-reviewer.md ── link ──► ~/Work/acme-ai-playbook/subagents/acme-reviewer.md
 │   └── rules/                           target folder of kind rules
-│       └── acme-style.md ─── link ───►  ~/Workspace/acme-ai-playbook/rules/acme-style.md
-└── Workspace/
+│       └── acme-style.md ─── link ───►  ~/Work/acme-ai-playbook/rules/acme-style.md
+└── Work/
     └── acme-ai-playbook/                the playbook folder (a git clone)
 ```

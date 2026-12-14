@@ -31,7 +31,7 @@ With a real playbook, for every session of Claude Code (in the home folder):
 aiplam init --user --agent claude
 
 # choose the playbook's version
-cd ~/Workspace/acme-ai-playbook
+cd ~/Work/acme-ai-playbook
 git checkout v1.2.0
 # register it as 'acme', and link its acme-* artifacts
 aiplam add acme .
@@ -53,16 +53,16 @@ configuration](how-it-works.md#sharing-a-projects-configuration)).
 ```text
 $ aiplam add acme .
 Managed folder: ~ (user managed folder)
-Adding playbook acme (v1.2.0) from ~/Workspace/acme-ai-playbook to profile(s) 'default'
+Adding playbook acme (v1.2.0) from ~/Work/acme-ai-playbook to profile(s) 'default'
   profile 'default':
-    skills: ~/Workspace/acme-ai-playbook/skills, format 'acme-*': 2 artifact(s)
-    subagents: ~/Workspace/acme-ai-playbook/subagents, format 'acme-*': 1 artifact(s)
-    commands: ~/Workspace/acme-ai-playbook/commands, format 'acme-*': not found
-    rules: ~/Workspace/acme-ai-playbook/rules, format 'acme-*': 1 artifact(s)
-  + ~/.claude/skills/acme-deploy -> ~/Workspace/acme-ai-playbook/skills/acme-deploy
-  + ~/.claude/skills/acme-review -> ~/Workspace/acme-ai-playbook/skills/acme-review
-  + ~/.claude/agents/acme-reviewer.md -> ~/Workspace/acme-ai-playbook/subagents/acme-reviewer.md
-  + ~/.claude/rules/acme-style.md -> ~/Workspace/acme-ai-playbook/rules/acme-style.md
+    skills: ~/Work/acme-ai-playbook/skills, format 'acme-*': 2 artifact(s)
+    subagents: ~/Work/acme-ai-playbook/subagents, format 'acme-*': 1 artifact(s)
+    commands: ~/Work/acme-ai-playbook/commands, format 'acme-*': not found
+    rules: ~/Work/acme-ai-playbook/rules, format 'acme-*': 1 artifact(s)
+  + ~/.claude/skills/acme-deploy -> ~/Work/acme-ai-playbook/skills/acme-deploy
+  + ~/.claude/skills/acme-review -> ~/Work/acme-ai-playbook/skills/acme-review
+  + ~/.claude/agents/acme-reviewer.md -> ~/Work/acme-ai-playbook/subagents/acme-reviewer.md
+  + ~/.claude/rules/acme-style.md -> ~/Work/acme-ai-playbook/rules/acme-style.md
 Proceed? [y/N] y
 Added acme (profile 'default').
 ```

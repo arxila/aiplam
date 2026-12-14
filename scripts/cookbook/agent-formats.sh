@@ -23,7 +23,7 @@
 . "$(dirname "$0")/lib.sh"
 
 # The company's playbook: skills, and a reviewer subagent in each agent's format, one subfolder per agent.
-A=$HOME/Workspace/acme-ai-playbook
+A=$HOME/Work/acme-ai-playbook
 playbook "$A"
 skill "$A/skills/acme-security" "Acme's security guidelines"
 mkdir -p "$A/subagents/claude" "$A/subagents/copilot" "$A/subagents/codex"
@@ -32,8 +32,8 @@ printf -- '---\nname: acme-reviewer\ndescription: Reviews a change against Acme'
 printf 'name = "acme-reviewer"\ndescription = "Reviews a change against Acme'"'"'s guidelines"\n' \
   >"$A/subagents/codex/acme-reviewer.toml"
 commit "$A" "Acme playbook 1.0.0" v1.0.0
-playbook "$HOME/Workspace/webshop"
-cd "$HOME/Workspace/webshop"
+playbook "$HOME/Work/webshop"
+cd "$HOME/Work/webshop"
 
 step "The playbook"
 run 'find ../acme-ai-playbook -type f -not -path "*/.git/*" | sort'

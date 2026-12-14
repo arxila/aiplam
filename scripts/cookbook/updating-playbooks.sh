@@ -23,7 +23,7 @@
 . "$(dirname "$0")/lib.sh"
 
 # The company's playbook at v1.0.0, registered in the home folder; v1.1.0 adds acme-logging and drops acme-style.
-A=$HOME/Workspace/acme-ai-playbook
+A=$HOME/Work/acme-ai-playbook
 playbook "$A"
 skill "$A/skills/acme-security" "Acme's security guidelines" 1.0
 skill "$A/skills/acme-style" "Acme's code style" 1.0
@@ -34,11 +34,11 @@ skill "$A/skills/acme-logging" "Acme's logging rules" 1.0
 commit "$A" "Acme playbook 1.1.0" v1.1.0
 git -C "$A" checkout -q v1.0.0
 quiet 'aiplam init --user --agent claude'
-quiet 'aiplam add acme ~/Workspace/acme-ai-playbook --yes'
+quiet 'aiplam add acme ~/Work/acme-ai-playbook --yes'
 
 step "Where things are"
 run 'aiplam list'
-run 'git -C ~/Workspace/acme-ai-playbook tag'
+run 'git -C ~/Work/acme-ai-playbook tag'
 
 step "Try v1.1.0"
 cd "$A"

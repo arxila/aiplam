@@ -32,7 +32,7 @@ At v1.0.0:                     At v1.1.0:
 
 ## Steps
 
-The playbook `acme` is registered in the home folder, from its clone at `~/Workspace/acme-ai-playbook`, checked
+The playbook `acme` is registered in the home folder, from its clone at `~/Work/acme-ai-playbook`, checked
 out at `v1.0.0`; `v1.1.0` is already fetched.
 
 **1. Where things are.**
@@ -44,7 +44,7 @@ Profile default (agent claude)
   skills (~/.claude/skills):
     acme-security  playbook acme (v1.0.0), skill version 1.0
     acme-style     playbook acme (v1.0.0), skill version 1.0
-$ git -C ~/Workspace/acme-ai-playbook tag
+$ git -C ~/Work/acme-ai-playbook tag
 v1.0.0
 v1.1.0
 ```
@@ -53,7 +53,7 @@ v1.1.0
 the links lead into the clone; `aiplam status` says what the links themselves need:
 
 ```text
-$ cd ~/Workspace/acme-ai-playbook
+$ cd ~/Work/acme-ai-playbook
 $ git checkout -q v1.1.0
 $ aiplam status
 Managed folder: ~
@@ -62,7 +62,7 @@ Managed folder: ~
   enabled profiles:
     default: agent claude (~/.aiplam/default.yaml)
 WARNING: 'aiplam update acme' would remove ~/.claude/skills/acme-style (broken link: its artifact no longer exists)
-WARNING: 'aiplam update acme' would link ~/.claude/skills/acme-logging -> ~/Workspace/acme-ai-playbook/skills/acme-logging
+WARNING: 'aiplam update acme' would link ~/.claude/skills/acme-logging -> ~/Work/acme-ai-playbook/skills/acme-logging
 
 2 item(s) need attention; see the warnings above.
 ```
@@ -73,9 +73,9 @@ playbook registered from there. It shows the changes, and asks first:
 ```text
 $ aiplam update
 Managed folder: ~ (user managed folder)
-Updating playbook acme of profile 'default' (v1.1.0) from ~/Workspace/acme-ai-playbook
+Updating playbook acme of profile 'default' (v1.1.0) from ~/Work/acme-ai-playbook
   - ~/.claude/skills/acme-style (broken link: its artifact no longer exists)
-  + ~/.claude/skills/acme-logging -> ~/Workspace/acme-ai-playbook/skills/acme-logging
+  + ~/.claude/skills/acme-logging -> ~/Work/acme-ai-playbook/skills/acme-logging
 Proceed? [y/N] y
 Updated acme (profile 'default').
 ```
@@ -87,14 +87,14 @@ $ git checkout -q v1.0.0
 $ aiplam status
 [...]
 WARNING: 'aiplam update acme' would remove ~/.claude/skills/acme-logging (broken link: its artifact no longer exists)
-WARNING: 'aiplam update acme' would link ~/.claude/skills/acme-style -> ~/Workspace/acme-ai-playbook/skills/acme-style
+WARNING: 'aiplam update acme' would link ~/.claude/skills/acme-style -> ~/Work/acme-ai-playbook/skills/acme-style
 
 2 item(s) need attention; see the warnings above.
 $ aiplam update --yes
 Managed folder: ~ (user managed folder)
-Updating playbook acme of profile 'default' (v1.0.0) from ~/Workspace/acme-ai-playbook
+Updating playbook acme of profile 'default' (v1.0.0) from ~/Work/acme-ai-playbook
   - ~/.claude/skills/acme-logging (broken link: its artifact no longer exists)
-  + ~/.claude/skills/acme-style -> ~/Workspace/acme-ai-playbook/skills/acme-style
+  + ~/.claude/skills/acme-style -> ~/Work/acme-ai-playbook/skills/acme-style
 Updated acme (profile 'default').
 $ aiplam list
 [...]

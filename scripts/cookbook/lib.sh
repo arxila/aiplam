@@ -57,7 +57,7 @@ sandbox=$(mktemp -d "${TMPDIR:-/tmp}/aiplam-cookbook.XXXXXX")
 trap 'rm -rf "$sandbox"' EXIT
 sandbox=$(cd "$sandbox" && pwd -P)
 # The home folder, and next to it (outside it, so that no step shows them) aiplam's link and the output of each step.
-mkdir -p "$sandbox/home/Workspace" "$sandbox/bin"
+mkdir -p "$sandbox/home/Work" "$sandbox/bin"
 ln -s "$bin" "$sandbox/bin/aiplam"
 # Fixed dates for git, so that commit hashes, and the pages, are the same on every run.
 export HOME="$sandbox/home" AIPLAM_SANDBOX="$sandbox/home" PATH="$sandbox/bin:$PATH" NO_COLOR=1 \
