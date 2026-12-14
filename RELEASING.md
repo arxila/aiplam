@@ -36,7 +36,19 @@ other: `gh workflow run ci.yml --ref <branch>`.
 ## 2. Set the version
 
 On the up-to-date branch of the version line (`vX.Y/main`), set `sourceVersion` in `internal/app/app.go` to
-`"X.Y.Z"` (it was `"X.Y.Z-dev"` or similar), then:
+`"X.Y.Z"` (it was `"X.Y.Z-dev"` or similar).
+
+The cookbook's pages (`docs/cookbook/`) show the commands and output of its scripts (`scripts/cookbook/`), and end
+by naming the aiplam they were run with. CI checks on every push that they still show what aiplam prints. Check them
+with this version, and name it at the end of each page:
+
+```bash
+make cookbook
+sed -i.bak "s/run with aiplam [0-9][0-9.]*\./run with aiplam $V./" docs/cookbook/*.md && rm docs/cookbook/*.md.bak
+```
+
+If `make cookbook` fails, a page no longer shows what aiplam prints: run that recipe's script
+(`scripts/cookbook/<recipe>.sh ./aiplam`), and copy its new output into the page. Then:
 
 ```bash
 git commit -am "Prepare release aiplam $V" && git push

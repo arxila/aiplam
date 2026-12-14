@@ -156,6 +156,11 @@ jobs:
           mkdir -p "$RUNNER_TEMP/hugo"
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/hugo" hugo
           echo "$RUNNER_TEMP/hugo" >> "$GITHUB_PATH"
+      # The cookbook's pages show the commands and output of its scripts: each script runs with this commit's aiplam,
+      # and every line of its page's sessions must still be in what it prints.
+      - name: Check the cookbook against aiplam's output
+        working-directory: aiplam
+        run: make cookbook
       # The website's home page copies some commands: they must still be in README.md or docs/.
       - name: Check the website's home page
         working-directory: aiplam-site

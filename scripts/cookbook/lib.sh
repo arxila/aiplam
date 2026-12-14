@@ -59,8 +59,9 @@ sandbox=$(cd "$sandbox" && pwd -P)
 # The home folder, and next to it (outside it, so that no step shows them) aiplam's link and the output of each step.
 mkdir -p "$sandbox/home/Work" "$sandbox/bin"
 ln -s "$bin" "$sandbox/bin/aiplam"
-# Fixed dates for git, so that commit hashes, and the pages, are the same on every run.
-export HOME="$sandbox/home" AIPLAM_SANDBOX="$sandbox/home" PATH="$sandbox/bin:$PATH" NO_COLOR=1 \
+# Fixed dates for git, so that commit hashes, and the pages, are the same on every run; and the C locale, so that
+# sort and ls list files in the same order on every system.
+export HOME="$sandbox/home" AIPLAM_SANDBOX="$sandbox/home" PATH="$sandbox/bin:$PATH" NO_COLOR=1 LC_ALL=C \
   XDG_CONFIG_HOME="$sandbox/home/.config" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ATTR_NOSYSTEM=1 \
   GIT_AUTHOR_NAME=Developer GIT_AUTHOR_EMAIL=developer@example.com GIT_AUTHOR_DATE=2026-12-01T10:00:00Z \
   GIT_COMMITTER_NAME=Developer GIT_COMMITTER_EMAIL=developer@example.com GIT_COMMITTER_DATE=2026-12-01T10:00:00Z

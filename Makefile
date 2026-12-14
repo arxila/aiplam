@@ -39,7 +39,7 @@ TARFLAGS := $(shell if tar --version 2>/dev/null | grep -q bsdtar; then \
 # OS/architecture pairs for release binaries.
 PLATFORMS := darwin/arm64 darwin/amd64 linux/amd64 linux/arm64 windows/amd64 windows/arm64
 
-.PHONY: build test vet dist release-sign clean sandbox
+.PHONY: build test vet dist release-sign clean sandbox cookbook
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o $(BINARY) ./cmd/aiplam
@@ -133,3 +133,7 @@ clean:
 # A shell with HOME set to a temporary folder holding copies of testdata/playbooks (see scripts/sandbox.sh).
 sandbox: build
 	./scripts/sandbox.sh ./aiplam
+
+# The cookbook's pages against what this build prints: runs each recipe's script (see scripts/cookbook/check.py).
+cookbook: build
+	python3 scripts/cookbook/check.py ./aiplam
