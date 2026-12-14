@@ -14,7 +14,7 @@ config:
     wrappingWidth: 320
 ---
 flowchart LR
-    claude(["Claude Code"]) -- reads --> cs["<code>~/.claude/skills/my-*</code><br><code>~/.claude/rules/my-style.md</code>"]
+    claude(["Claude Code"]) -- reads --> cs["<code>~/.claude/skills/my-*</code><br><code>~/.claude/rules/my-code-style.md</code>"]
     codex(["Codex"]) -- reads --> as["<code>~/.agents/skills/my-*</code>"]
     cs -- links --> playbook["<b>your playbook</b><br><code>~/Work/my-playbook</code><br><i>(each skill once)</i>"]
     as -- links --> playbook
@@ -26,18 +26,18 @@ flowchart LR
 ~/
 ├── Work/my-playbook/                   your playbook: a git repository
 │   ├── skills/
-│   │   ├── my-commit/SKILL.md
-│   │   └── my-review/SKILL.md
-│   └── rules/my-style.md
+│   │   ├── my-code-review/SKILL.md
+│   │   └── my-commit-messages/SKILL.md
+│   └── rules/my-code-style.md
 ├── .claude/
 │   ├── skills/
-│   │   ├── my-commit  ──►  ~/Work/my-playbook/skills/my-commit
-│   │   └── my-review  ──►  ~/Work/my-playbook/skills/my-review
+│   │   ├── my-code-review      ──►  ~/Work/my-playbook/skills/my-code-review
+│   │   └── my-commit-messages  ──►  ~/Work/my-playbook/skills/my-commit-messages
 │   └── rules/
-│       └── my-style.md  ──►  ~/Work/my-playbook/rules/my-style.md
+│       └── my-code-style.md    ──►  ~/Work/my-playbook/rules/my-code-style.md
 └── .agents/skills/                     where Codex reads skills
-    ├── my-commit  ──►  ~/Work/my-playbook/skills/my-commit
-    └── my-review  ──►  ~/Work/my-playbook/skills/my-review
+    ├── my-code-review          ──►  ~/Work/my-playbook/skills/my-code-review
+    └── my-commit-messages      ──►  ~/Work/my-playbook/skills/my-commit-messages
 ```
 
 Every artifact of the playbook is named `my-*`, after the playbook: that is how aiplam tells your artifacts from
@@ -72,11 +72,11 @@ Adding playbook my (v1.0.0) from ~/Work/my-playbook to profile(s) 'default'
   profile 'default':
     skills: ~/Work/my-playbook/skills, format 'my-*': 2 artifact(s)
     rules: ~/Work/my-playbook/rules, format 'my-*': 1 artifact(s)
-  + ~/.claude/skills/my-commit -> ~/Work/my-playbook/skills/my-commit
-  + ~/.claude/skills/my-review -> ~/Work/my-playbook/skills/my-review
-  + ~/.agents/skills/my-commit -> ~/Work/my-playbook/skills/my-commit
-  + ~/.agents/skills/my-review -> ~/Work/my-playbook/skills/my-review
-  + ~/.claude/rules/my-style.md -> ~/Work/my-playbook/rules/my-style.md
+  + ~/.claude/skills/my-commit-messages -> ~/Work/my-playbook/skills/my-commit-messages
+  + ~/.claude/skills/my-code-review -> ~/Work/my-playbook/skills/my-code-review
+  + ~/.agents/skills/my-commit-messages -> ~/Work/my-playbook/skills/my-commit-messages
+  + ~/.agents/skills/my-code-review -> ~/Work/my-playbook/skills/my-code-review
+  + ~/.claude/rules/my-code-style.md -> ~/Work/my-playbook/rules/my-code-style.md
 Proceed? [y/N] y
 Added my (profile 'default').
 ```
@@ -95,25 +95,25 @@ Managed folder: ~
 
 Profile default (agent custom)
   skills (~/.claude/skills):
-    my-commit  playbook my (v1.0.0), skill version 1.0
-    my-review  playbook my (v1.0.0), skill version 1.0
+    my-code-review      playbook my (v1.0.0), skill version 1.0
+    my-commit-messages  playbook my (v1.0.0), skill version 1.0
   skills (~/.agents/skills):
-    my-commit  playbook my (v1.0.0), skill version 1.0
-    my-review  playbook my (v1.0.0), skill version 1.0
+    my-code-review      playbook my (v1.0.0), skill version 1.0
+    my-commit-messages  playbook my (v1.0.0), skill version 1.0
   rules (~/.claude/rules):
-    my-style.md  playbook my (v1.0.0)
+    my-code-style.md  playbook my (v1.0.0)
 ```
 
 **4. Edit a skill once.** Both links lead to the same folder, so an edit in the playbook reaches both agents at
 once, with nothing to run:
 
 ```text
-$ readlink ~/.claude/skills/my-commit ~/.agents/skills/my-commit
-../../Work/my-playbook/skills/my-commit
-../../Work/my-playbook/skills/my-commit
+$ readlink ~/.claude/skills/my-commit-messages ~/.agents/skills/my-commit-messages
+../../Work/my-playbook/skills/my-commit-messages
+../../Work/my-playbook/skills/my-commit-messages
 ```
 
-**5. Add a skill.** A new skill is a new folder, and needs new links. After committing `skills/my-test` (and
+**5. Add a skill.** A new skill is a new folder, and needs new links. After committing `skills/my-tests-first` (and
 tagging it `v1.1.0`), `aiplam status` says what is missing (and exits with 1, as something needs attention):
 
 ```text
@@ -123,8 +123,8 @@ Managed folder: ~
   git repository: none
   enabled profiles:
     default: agent custom (~/.aiplam/default.yaml)
-WARNING: 'aiplam update my' would link ~/.claude/skills/my-test -> ~/Work/my-playbook/skills/my-test
-WARNING: 'aiplam update my' would link ~/.agents/skills/my-test -> ~/Work/my-playbook/skills/my-test
+WARNING: 'aiplam update my' would link ~/.claude/skills/my-tests-first -> ~/Work/my-playbook/skills/my-tests-first
+WARNING: 'aiplam update my' would link ~/.agents/skills/my-tests-first -> ~/Work/my-playbook/skills/my-tests-first
 
 2 item(s) need attention; see the warnings above.
 ```
@@ -135,8 +135,8 @@ and `aiplam update my` makes the links (`--yes` skips the question, which you sa
 $ aiplam update my --yes
 Managed folder: ~ (user managed folder)
 Updating playbook my of profile 'default' (v1.1.0) from ~/Work/my-playbook
-  + ~/.claude/skills/my-test -> ~/Work/my-playbook/skills/my-test
-  + ~/.agents/skills/my-test -> ~/Work/my-playbook/skills/my-test
+  + ~/.claude/skills/my-tests-first -> ~/Work/my-playbook/skills/my-tests-first
+  + ~/.agents/skills/my-tests-first -> ~/Work/my-playbook/skills/my-tests-first
 Updated my (profile 'default').
 ```
 
@@ -154,9 +154,9 @@ Removing a skill works the same way: `aiplam update` removes the links left brok
   read it together with yours. A project cannot link what your home folder already links, as agents would read it
   twice ([One owner per link](../how-it-works.md#one-owner-per-link)).
 - **No `AGENTS.md` or `CLAUDE.md` in the playbook.** Those files have fixed names, so they cannot be combined from
-  several playbooks: keep yours where it is, and put guidelines you want linked in rules, as `my-style.md` here
+  several playbooks: keep yours where it is, and put guidelines you want linked in rules, as `my-code-style.md` here
   ([Guidelines](../agents-in-detail.md#guidelines-agentsmd-claudemd-and-the-like)). Codex has no rules folder, so
-  `my-style.md` reaches Claude Code only.
+  `my-code-style.md` reaches Claude Code only.
 - **Subagents** are files in a different format for each agent (`.md` for Claude Code, `.toml` for Codex): they need
   a kind for each format ([One playbook for agents with different formats](agent-formats.md)).
 - **The other way to do it:** a profile for each agent, from aiplam's templates: `aiplam init --user --agent claude
@@ -169,9 +169,9 @@ Removing a skill works the same way: `aiplam update` removes the links left brok
 $ aiplam remove my --yes
 Managed folder: ~ (user managed folder)
 Removing playbook my of profile 'default' (~/Work/my-playbook)
-  - ~/.claude/skills/my-commit (playbook removed)
+  - ~/.claude/skills/my-commit-messages (playbook removed)
 [...]
-  - ~/.claude/rules/my-style.md (playbook removed)
+  - ~/.claude/rules/my-code-style.md (playbook removed)
   - ~/.claude/skills (empty folder removed)
 [...]
 Removed my (profile 'default').

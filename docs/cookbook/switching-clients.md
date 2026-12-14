@@ -1,8 +1,8 @@
 # Switching between clients
 
-You are a consultant. Each client has its own skills for its agents: how Initech deploys, how Initech writes
-tickets, how Globex deploys. You also have skills of your own that you use for all of them. On Monday you work for
-Initech, on Tuesday for Globex, and you don't want Initech's deploy skill offered while you work on Globex's code.
+You are a consultant. Each client has its own skills for its agents: how Vandrel deploys, how Vandrel writes
+tickets, how Quorvane deploys. You also have skills of your own that you use for all of them. On Monday you work for
+Vandrel, on Tuesday for Quorvane, and you don't want Vandrel's deploy skill offered while you work on Quorvane's code.
 
 With aiplam, each client is a profile, your own skills are another, and one command switches between them.
 
@@ -15,31 +15,31 @@ config:
 flowchart TB
     claude(["Claude Code"]) -- reads --> skills["<code>~/.claude/skills</code><br><i>(on Tuesday)</i>"]
     skills -- links --> common["<b>profile</b> <code>common</code>: playbook <code>my</code><br><i>(your own skills, always enabled)</i>"]
-    skills -- links --> globex["<b>profile</b> <code>globex</code>: playbook <code>globex</code><br><i>(enabled on Tuesday)</i>"]
-    skills -. "on Monday, after<br><code>profile switch common,initech</code>" .-> initech["<b>profile</b> <code>initech</code>: playbook <code>initech</code><br><i>(not enabled: nothing linked)</i>"]
+    skills -- links --> quorvane["<b>profile</b> <code>quorvane</code>: playbook <code>quorvane</code><br><i>(enabled on Tuesday)</i>"]
+    skills -. "on Monday, after<br><code>profile switch common,vandrel</code>" .-> vandrel["<b>profile</b> <code>vandrel</code>: playbook <code>vandrel</code><br><i>(not enabled: nothing linked)</i>"]
 ```
 
 ## The result
 
-On Tuesday, with the profiles `common` and `globex` enabled:
+On Tuesday, with the profiles `common` and `quorvane` enabled:
 
 ```text
 ~/
-├── .aiplam/                     the profiles: common, initech, globex
+├── .aiplam/                     the profiles: common, vandrel, quorvane
 ├── Work/
 │   ├── my-ai-playbook/          your own skills
-│   ├── initech-ai-playbook/
-│   └── globex-ai-playbook/
+│   ├── vandrel-ai-playbook/
+│   └── quorvane-ai-playbook/
 └── .claude/skills/
-    ├── my-commit      ──►  ~/Work/my-ai-playbook/skills/my-commit
-    └── globex-deploy  ──►  ~/Work/globex-ai-playbook/skills/globex-deploy
+    ├── my-commit-messages  ──►  ~/Work/my-ai-playbook/skills/my-commit-messages
+    └── quorvane-deploy     ──►  ~/Work/quorvane-ai-playbook/skills/quorvane-deploy
 ```
 
-Initech's skills are not linked at all, so no agent session can load them.
+Vandrel's skills are not linked at all, so no agent session can load them.
 
 ## Steps
 
-The three playbooks are clones in `~/Work`, each named after its owner: `my`, `initech`, `globex`.
+The three playbooks are clones in `~/Work`, each named after its owner: `my`, `vandrel`, `quorvane`.
 
 **1. A profile for every client, and one for all of them.** The home folder becomes a managed folder with a
 profile `common`, for Claude Code, with your own playbook:
@@ -53,7 +53,7 @@ $ aiplam add my ~/Work/my-ai-playbook
 Managed folder: ~ (user managed folder)
 Adding playbook my (v1.0.0) from ~/Work/my-ai-playbook to profile(s) 'common'
 [...]
-  + ~/.claude/skills/my-commit -> ~/Work/my-ai-playbook/skills/my-commit
+  + ~/.claude/skills/my-commit-messages -> ~/Work/my-ai-playbook/skills/my-commit-messages
 Proceed? [y/N] y
 Added my (profile 'common').
 ```
@@ -61,58 +61,58 @@ Added my (profile 'common').
 Then a profile for each client, with the client's playbook. New profiles are not enabled, so nothing is linked yet:
 
 ```text
-$ aiplam profile add initech --agent claude
+$ aiplam profile add vandrel --agent claude
 Managed folder: ~ (user managed folder)
-Created profile 'initech' (~/.aiplam/initech.yaml), with agent claude, not enabled. Target folders:
+Created profile 'vandrel' (~/.aiplam/vandrel.yaml), with agent claude, not enabled. Target folders:
 [...]
-$ aiplam add initech ~/Work/initech-ai-playbook --profile initech --yes
+$ aiplam add vandrel ~/Work/vandrel-ai-playbook --profile vandrel --yes
 Managed folder: ~ (user managed folder)
-Adding playbook initech (v1.0.0) from ~/Work/initech-ai-playbook to profile(s) 'initech'
+Adding playbook vandrel (v1.0.0) from ~/Work/vandrel-ai-playbook to profile(s) 'vandrel'
 [...]
-Nothing was linked in profile 'initech': profile 'initech' is not enabled (its playbooks are linked when it is enabled with 'aiplam profile enable initech').
-Added initech (profile 'initech').
+Nothing was linked in profile 'vandrel': profile 'vandrel' is not enabled (its playbooks are linked when it is enabled with 'aiplam profile enable vandrel').
+Added vandrel (profile 'vandrel').
 ```
 
-The same for `globex`. The profiles, with `*` on the enabled one:
+The same for `quorvane`. The profiles, with `*` on the enabled one:
 
 ```text
 $ aiplam profile list
 Managed folder: ~ (user managed folder)
 * common               claude             1 playbook(s)
-  globex               claude             1 playbook(s)
-  initech              claude             1 playbook(s)
+  quorvane             claude             1 playbook(s)
+  vandrel              claude             1 playbook(s)
 ```
 
-**2. Monday: Initech.** `switch` enables exactly the profiles given, and disables the others:
+**2. Monday: Vandrel.** `switch` enables exactly the profiles given, and disables the others:
 
 ```text
-$ aiplam profile switch common,initech --yes
+$ aiplam profile switch common,vandrel --yes
 Managed folder: ~ (user managed folder)
-Enabling 'initech'
-  + ~/.claude/skills/initech-deploy -> ~/Work/initech-ai-playbook/skills/initech-deploy
-  + ~/.claude/skills/initech-tickets -> ~/Work/initech-ai-playbook/skills/initech-tickets
-Enabled profiles: 'common', 'initech'.
+Enabling 'vandrel'
+  + ~/.claude/skills/vandrel-deploy -> ~/Work/vandrel-ai-playbook/skills/vandrel-deploy
+  + ~/.claude/skills/vandrel-tickets -> ~/Work/vandrel-ai-playbook/skills/vandrel-tickets
+Enabled profiles: 'common', 'vandrel'.
 ```
 
-**3. Tuesday: Globex.** One command removes Initech's links and makes Globex's; your own skills stay:
+**3. Tuesday: Quorvane.** One command removes Vandrel's links and makes Quorvane's; your own skills stay:
 
 ```text
-$ aiplam profile switch common,globex --yes
+$ aiplam profile switch common,quorvane --yes
 Managed folder: ~ (user managed folder)
-Disabling 'initech'; enabling 'globex'
-  - ~/.claude/skills/initech-deploy (profile disabled)
-  - ~/.claude/skills/initech-tickets (profile disabled)
-  + ~/.claude/skills/globex-deploy -> ~/Work/globex-ai-playbook/skills/globex-deploy
-Enabled profiles: 'common', 'globex'.
+Disabling 'vandrel'; enabling 'quorvane'
+  - ~/.claude/skills/vandrel-deploy (profile disabled)
+  - ~/.claude/skills/vandrel-tickets (profile disabled)
+  + ~/.claude/skills/quorvane-deploy -> ~/Work/quorvane-ai-playbook/skills/quorvane-deploy
+Enabled profiles: 'common', 'quorvane'.
 $ aiplam list
 [...]
 Profile common (agent claude)
   skills (~/.claude/skills):
-    my-commit  playbook my (v1.0.0), skill version 1.0
+    my-commit-messages  playbook my (v1.0.0), skill version 1.0
 
-Profile globex (agent claude)
+Profile quorvane (agent claude)
   skills (~/.claude/skills):
-    globex-deploy  playbook globex (v1.0.0), skill version 1.0
+    quorvane-deploy  playbook quorvane (v1.0.0), skill version 1.0
 ```
 
 ## Day to day
@@ -136,11 +136,11 @@ Profile globex (agent claude)
 ## Undo
 
 ```text
-$ aiplam profile disable common,globex --yes
+$ aiplam profile disable common,quorvane --yes
 Managed folder: ~ (user managed folder)
-Disabling 'common', 'globex'
-  - ~/.claude/skills/my-commit (profile disabled)
-  - ~/.claude/skills/globex-deploy (profile disabled)
+Disabling 'common', 'quorvane'
+  - ~/.claude/skills/my-commit-messages (profile disabled)
+  - ~/.claude/skills/quorvane-deploy (profile disabled)
   - ~/.claude/skills (empty folder removed)
   - ~/.claude (empty folder removed)
 No profile is enabled now.

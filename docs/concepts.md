@@ -120,12 +120,12 @@ disabling profiles. Any number of profiles can be enabled at once, combining the
  ├── .local/        enabled-profiles.yaml: default and acme (git ignores this folder)
  ├── default.yaml   agent: claude  playbooks: team-common, arxila    enabled: always needed
  ├── acme.yaml      agent: claude  playbooks: acme                   enabled: working for client Acme now
- └── initech.yaml   agent: custom  playbooks: initech, initech-data  disabled: back to it next month
+ └── vandrel.yaml   agent: custom  playbooks: vandrel, vandrel-data  disabled: back to it next month
 ```
 
 ```bash
-# next month: unlink acme's playbooks, link initech's
-aiplam profile switch default,initech
+# next month: unlink acme's playbooks, link vandrel's
+aiplam profile switch default,vandrel
 ```
 
 - `init` creates the first profiles (`default`, unless others are named with `--profile`) and enables them;
