@@ -1,6 +1,6 @@
 # Documentation
 
-The documentation of aiplam: what it is and how to install it are in the [README](../README.md).
+For what aiplam is and why you would use it, start with the [README](../README.md). These pages cover the rest:
 
 - [Install](install.md) and [Quick start](quick-start.md)
 - [Concepts](concepts.md): Artifacts, playbooks, target folders, profiles, managed folders
