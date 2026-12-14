@@ -41,8 +41,10 @@ run 'find ../acme-ai-playbook -type f -not -path "*/.git/*" | sort'
 step "One kind per agent format"
 run 'aiplam init . --folder skills:.agents/skills,skills:.claude/skills,skills:.github/skills \
   --folder claude-agents:.claude/agents,copilot-agents:.github/agents,codex-agents:.codex/agents'
-ask "aiplam add acme ../acme-ai-playbook --folder 'claude-agents:subagents/claude:acme-*.md' \\
-  --folder 'copilot-agents:subagents/copilot:acme-*.agent.md' --folder 'codex-agents:subagents/codex:acme-*.toml'"
+ask "aiplam add acme ../acme-ai-playbook \\
+  --folder 'claude-agents:subagents/claude:acme-*.md' \\
+  --folder 'copilot-agents:subagents/copilot:acme-*.agent.md' \\
+  --folder 'codex-agents:subagents/codex:acme-*.toml'"
 run 'aiplam list'
 
 step "Undo"

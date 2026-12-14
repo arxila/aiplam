@@ -80,8 +80,10 @@ Target folders (where the artifacts of each kind are linked, relative to the man
 kind to a subfolder of the playbook, and the files there that it links:
 
 ```text
-$ aiplam add acme ../acme-ai-playbook --folder 'claude-agents:subagents/claude:acme-*.md' \
-  --folder 'copilot-agents:subagents/copilot:acme-*.agent.md' --folder 'codex-agents:subagents/codex:acme-*.toml'
+$ aiplam add acme ../acme-ai-playbook \
+  --folder 'claude-agents:subagents/claude:acme-*.md' \
+  --folder 'copilot-agents:subagents/copilot:acme-*.agent.md' \
+  --folder 'codex-agents:subagents/codex:acme-*.toml'
 Managed folder: ~/Work/webshop
 Adding playbook acme (v1.0.0) from ~/Work/acme-ai-playbook to profile(s) 'default'
   profile 'default':
