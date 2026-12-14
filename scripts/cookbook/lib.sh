@@ -31,6 +31,8 @@
 #                        when the current folder changed, and '(exit N)' when it fails. The command is a shell string,
 #                        shown as written (quotes included)
 #   ask '<command>'      the same, in a terminal, answering y when aiplam asks before changing links
+#   run_as '<shown>' '<command>'   shows one command and runs another, which must print what the shown one would:
+#                        for a command that needs the network (a clone from GitHub), run from a local copy
 #   quiet '<command>'    a command of the setup, not shown (the script stops if it fails)
 #   playbook <folder>    a new git repository, on branch main
 #   skill <folder> <description> [<version>]   a skill: the folder, with a SKILL.md
@@ -95,6 +97,13 @@ ask() {
   printf '$ %s\n' "$1"
   status=0
   python3 -I "$cookbook/answer.py" sh -c "$1" >"$out" 2>&1 </dev/null || status=$?
+  show $status
+}
+run_as() {
+  show_cd
+  printf '$ %s\n' "$1"
+  status=0
+  sh -c "$2" >"$out" 2>&1 </dev/null || status=$?
   show $status
 }
 quiet() { sh -c "$1" >"$out" 2>&1 </dev/null || { cat "$out" >&2; echo "setup failed: $1" >&2; exit 1; }; }

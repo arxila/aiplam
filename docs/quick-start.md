@@ -1,25 +1,59 @@
 # Quick start
 
 To try aiplam without a playbook of your own, use the example playbooks of this repository, in a new folder that
-works as a project (everything stays in `~/aiplam-try`; remove it when done):
+works as a project (everything stays in `~/aiplam-try`; remove it when done). Clone the repository, and make the new
+folder a managed folder, for Claude Code:
 
-```bash
-# aiplam's repository, for its example playbooks, and a project folder
-git clone --depth 1 https://github.com/arxila/aiplam ~/aiplam-try/aiplam
-mkdir ~/aiplam-try/project
-cd ~/aiplam-try/project
+```text
+$ git clone --depth 1 https://github.com/arxila/aiplam ~/aiplam-try/aiplam
+Cloning into '~/aiplam-try/aiplam'...
+$ mkdir ~/aiplam-try/project
+$ cd ~/aiplam-try/project
+$ aiplam init . --agent claude
+Managed folder: ~/aiplam-try/project
+Created profile 'default' (~/aiplam-try/project/.aiplam/default.yaml), with agent claude, enabled
+[...]
+```
 
-# make this folder a managed folder, for Claude Code
-aiplam init . --agent claude
+Add an example playbook: its skills, command and rule are linked into `.claude`. `list` shows what is linked, and
+`status` anything that needs attention:
 
-# add an example playbook: its skills, command and rule, linked into .claude
-aiplam add aiplam-lettuce ../aiplam/testdata/playbooks/aiplam-lettuce-playbook
-aiplam list
-# anything that needs attention
-aiplam status
+```text
+$ aiplam add aiplam-lettuce ../aiplam/testdata/playbooks/aiplam-lettuce-playbook
+Managed folder: ~/aiplam-try/project
+[...]
+Proceed? [y/N] y
+Added aiplam-lettuce (profile 'default').
+$ aiplam list
+[...]
+Profile default (agent claude)
+  skills (~/aiplam-try/project/.claude/skills):
+    aiplam-lettuce-data-clean   playbook aiplam-lettuce (branch: v1.3/main)
+    aiplam-lettuce-data-report  playbook aiplam-lettuce (branch: v1.3/main)
+    aiplam-lettuce-deploy       playbook aiplam-lettuce (branch: v1.3/main)
+    aiplam-lettuce-notes        playbook aiplam-lettuce (branch: v1.3/main)
+    aiplam-lettuce-review       playbook aiplam-lettuce (branch: v1.3/main)
+  commands (~/aiplam-try/project/.claude/commands):
+    aiplam-lettuce-ship.md  playbook aiplam-lettuce (branch: v1.3/main)
+  rules (~/aiplam-try/project/.claude/rules):
+    aiplam-lettuce-style.md  playbook aiplam-lettuce (branch: v1.3/main)
+$ aiplam status
+[...]
+Everything is up to date.
+```
 
-# remove it: its links are removed, and the empty folders
-aiplam remove aiplam-lettuce
+Remove it: its links are removed, and the folders left empty:
+
+```text
+$ aiplam remove aiplam-lettuce
+Managed folder: ~/aiplam-try/project
+Removing playbook aiplam-lettuce of profile 'default' (~/aiplam-try/aiplam/testdata/playbooks/aiplam-lettuce-playbook)
+  - ~/aiplam-try/project/.claude/skills/aiplam-lettuce-data-clean (playbook removed)
+[...]
+Proceed? [y/N] y
+[...]
+  - ~/aiplam-try/project/.claude (empty folder removed)
+Removed aiplam-lettuce (profile 'default').
 ```
 
 [testdata/README.md](../testdata/README.md) describes the other example playbooks, and what each one shows.

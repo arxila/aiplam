@@ -134,6 +134,6 @@ clean:
 sandbox: build
 	./scripts/sandbox.sh ./aiplam
 
-# The cookbook's pages against what this build prints: runs each recipe's script (see scripts/cookbook/check.py).
+# The documentation's sessions against what this build prints: runs each script of scripts/cookbook/ (see check.py).
 cookbook: build
 	python3 scripts/cookbook/check.py ./aiplam

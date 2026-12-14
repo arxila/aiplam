@@ -38,17 +38,19 @@ other: `gh workflow run ci.yml --ref <branch>`.
 On the up-to-date branch of the version line (`vX.Y/main`), set `sourceVersion` in `internal/app/app.go` to
 `"X.Y.Z"` (it was `"X.Y.Z-dev"` or similar).
 
-The cookbook's pages (`docs/cookbook/`) show the commands and output of its scripts (`scripts/cookbook/`), and end
-by naming the aiplam they were run with. CI checks on every push that they still show what aiplam prints. Check them
-with this version, and name it at the end of each page:
+The cookbook's pages (`docs/cookbook/`), and the first steps of `README.md` and `docs/quick-start.md`, show the
+commands and output of the scripts in `scripts/cookbook/`; the cookbook's pages end by naming the aiplam they were run
+with. CI checks on every push that they still show what aiplam prints. Check them with this version, and name it at
+the end of each cookbook page:
 
 ```bash
 make cookbook
 sed -i.bak "s/run with aiplam [0-9][0-9.]*\./run with aiplam $V./" docs/cookbook/*.md && rm docs/cookbook/*.md.bak
 ```
 
-If `make cookbook` fails, a page no longer shows what aiplam prints: run that recipe's script
-(`scripts/cookbook/<recipe>.sh ./aiplam`), and copy its new output into the page. Then:
+If `make cookbook` fails, a page no longer shows what aiplam prints: run the script it names
+(`scripts/cookbook/<script>.sh ./aiplam`), and copy its new output into the page. The output of `quick-start.sh`
+names the branch of the version line (`v1.3/main`): at a release `X.Y.0`, the pages show the new one. Then:
 
 ```bash
 git commit -am "Prepare release aiplam $V" && git push
