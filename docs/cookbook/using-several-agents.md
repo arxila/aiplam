@@ -159,9 +159,11 @@ Removing a skill works the same way: `aiplam update` removes the links left brok
   `my-code-style.md` reaches Claude Code only.
 - **Subagents** are files in a different format for each agent (`.md` for Claude Code, `.toml` for Codex): they need
   a kind for each format ([One playbook for agents with different formats](agent-formats.md)).
-- **The other way to do it:** a profile for each agent, from aiplam's templates: `aiplam init --user --agent claude
-  --profile claude`, then `aiplam profile add codex --agent codex` and `aiplam profile enable codex`. Registering
-  the playbook then needs `--profile claude,codex`, which is why this recipe uses a single profile.
+- **Other ways to do it:** a profile for each agent, from aiplam's templates: `aiplam init --user --agent claude
+  --profile claude`, then `aiplam profile add codex --agent codex`. Enabled together (`aiplam profile enable codex`),
+  both agents are served at once, but registering the playbook needs `--profile claude,codex`, which is why this
+  recipe uses a single profile. With one enabled at a time, `aiplam profile switch codex` moves the links from one
+  agent to the other ([Several agents at once](../concepts.md#several-agents-at-once)).
 
 ## Undo
 

@@ -137,29 +137,23 @@ aiplam profile switch default,vandrel
 
 ### Several agents at once
 
-To use several agents in the same managed folder, give each its own profile, from its template, and register the
-playbooks in all of them: the same playbook can be in several enabled profiles, as long as their target folders do not
-overlap (two templates that share a folder, such as `junie:standard` and `codex` with `.agents/skills`, cannot hold the
-same playbook enabled together).
+There are three ways to link the same playbooks for several agents in a managed folder. Which one fits depends on
+whether the agents are used at the same time, and on the folders and formats they read:
 
-```bash
-# Claude Code: .claude/skills, .claude/agents...
-aiplam init . --agent claude --profile claude
-# Junie: .agents/skills, .junie/agents...
-aiplam profile add junie --agent junie:standard
-aiplam profile enable junie
+- **One custom profile for all of them**, with several target folders for a kind: each artifact is linked into all
+  of them, and each playbook is registered, and updated, once, with no `--profile`. The simplest way for agents used
+  at the same time; and the only one when two agents read a folder in common (`junie:standard` and `codex`, both with
+  `.agents/skills`);
+- **A profile for each agent, enabled together**, from each agent's template: each playbook is registered in every
+  profile (in one command, with `--profile claude,junie`), with the format each agent reads. For agents used at the
+  same time, as long as their target folders do not overlap (Claude Code and Junie). Cleaner, better structured and
+  more flexible than one profile for all: each agent's folders come from its template, and an agent can be left
+  out, for a while or for good, by disabling or removing its profile;
+- **A profile for each agent, one enabled at a time**: for moving from one agent to another rather than using them at
+  the same time. Switching profiles moves the links to the other agent's folders.
 
-# linked for both
-aiplam add acme ../acme-ai-playbook --profile claude,junie
-# later, after checking out another version of the playbook
-aiplam update acme --profile claude,junie
-```
-
-With more than one profile enabled, `add`, `update` and `remove` need `--profile` (`update --all` does not).
-
-When the agents read the same files, a single custom profile can serve them all instead, with several target folders
-for a kind: each artifact is linked into all of them, and playbooks are registered once. For Claude Code and Junie,
-which read skills, subagents, commands and rules in the same formats:
+**One custom profile.** For Claude Code and Junie, which read skills, subagents, commands and rules in the same
+formats:
 
 ```bash
 aiplam init . --folder skills:.claude/skills,skills:.agents/skills \
@@ -179,18 +173,48 @@ targets:
   rules: [.claude/rules, .junie/rules]
 ```
 
-Agents that read another format for a kind (such as Copilot's `*.agent.md` subagents, or Codex's `*.toml`) need a
-profile of their own, with the formats given for its playbooks (see [Formats agents
-read](agents-in-detail.md#formats-agents-read)). Or, in the same custom profile, a kind of their own: kinds are only
-names, so `claude-agents` and `codex-agents` can take their artifacts from the same playbook subfolder, each with its
-format. Only custom profiles can have several folders for a kind: a profile made from a template keeps that template's
-folders.
+Only custom profiles can have several folders for a kind: a profile made from a template keeps that template's
+folders. Agents that read another format for a kind (such as Copilot's `*.agent.md` subagents, or Codex's `*.toml`)
+get a kind of their own: kinds are only names, so `claude-agents` and `codex-agents` can take their artifacts from the
+same playbook subfolder, each with its format (see [Formats agents read](agents-in-detail.md#formats-agents-read)):
 
 ```bash
 aiplam init --user --folder skills:.claude/skills,skills:.agents/skills \
   --folder claude-agents:.claude/agents,codex-agents:.codex/agents
 aiplam add my ~/Work/my-playbook \
   -f 'claude-agents:subagents:my-*.md' -f 'codex-agents:subagents:my-*.toml'
+```
+
+**A profile for each agent, enabled together.** The same playbook can be in several enabled profiles, as long as their
+target folders do not overlap (see [One owner per link](how-it-works.md#one-owner-per-link)):
+
+```bash
+# Claude Code: .claude/skills, .claude/agents...
+aiplam init . --agent claude --profile claude
+# Junie: .agents/skills, .junie/agents...
+aiplam profile add junie --agent junie:standard
+aiplam profile enable junie
+
+# linked for both
+aiplam add acme ../acme-ai-playbook --profile claude,junie
+# later, after checking out another version of the playbook
+aiplam update acme --profile claude,junie
+```
+
+With more than one profile enabled, `add`, `update` and `remove` need `--profile` (`update --all` does not).
+
+**A profile for each agent, one enabled at a time.** The same profiles, with only one enabled: the playbooks are
+linked for the agent in use, and switching moves them to the other's folders. Agents that read a folder in common can
+share playbooks this way too, as they are never enabled together:
+
+```bash
+aiplam init . --agent claude --profile claude
+aiplam profile add junie --agent junie:standard
+
+# linked for Claude Code; registered for Junie, linked once its profile is enabled
+aiplam add acme ../acme-ai-playbook --profile claude,junie
+# moving to Junie: Claude Code's links are removed, Junie's are made
+aiplam profile switch junie
 ```
 
 ## Managed folders
