@@ -115,7 +115,8 @@ GitHub Actions, which also attests their build provenance: where and from which 
 shows the tag and commit it was built from:
 
 ```bash
-gh attestation verify <file> --repo arxila/aiplam --signer-workflow arxila/aiplam/.github/workflows/release.yml
+gh attestation verify <file> --repo arxila/aiplam \
+  --signer-workflow arxila/aiplam/.github/workflows/release.yml
 ```
 
 [security-email]: mailto:security@arxila.io

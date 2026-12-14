@@ -22,10 +22,10 @@ What each one covers:
   belongs to a single playbook. It also has artifacts of other kinds: a subagent in two formats
   (`agents/aiplam-lettuce-reviewer.md`, and `.agent.md` for Copilot), a command (`commands/aiplam-lettuce-ship.md`)
   and a rule (`rules/aiplam-lettuce-style.md`). Its subagents are in `agents/`, not in the default `subagents/`.
-- `aiplam-tomato-playbook`: skills at the root of the repository, with two unrelated names (`aiplam-tomato` and
+- `aiplam-tomato-playbook`: Skills at the root of the repository, with two unrelated names (`aiplam-tomato` and
   `aiplam-garlic`) whose formats do not overlap; `docs/` matches neither.
-- `aiplam-lettuce-fork`: the name `aiplam-lettuce` from a second playbook folder, with its skills in `ai/skills`.
-- `aiplam-blueberry-playbook`: registered as `aiplam-lettuce` it is refused, because `aiplam-lettuce-review` is
+- `aiplam-lettuce-fork`: The name `aiplam-lettuce` from a second playbook folder, with its skills in `ai/skills`.
+- `aiplam-blueberry-playbook`: Registered as `aiplam-lettuce` it is refused, because `aiplam-lettuce-review` is
   already linked; registered as `aiplam-blueberry` it works.
 
 ## Trying them
@@ -39,13 +39,15 @@ others are plain folders (version `unknown`).
 
 ```bash
 cd ~/playbooks
-aiplam init --user --agent standard                       # a profile with skills in ~/.agents/skills
+# a profile with skills in ~/.agents/skills
+aiplam init --user --agent standard
 
 # 5 skills (aiplam-lettuce-notes included)
 aiplam add aiplam-lettuce aiplam-lettuce-playbook
 # refused: its format overlaps aiplam-lettuce's in the same folder
 aiplam add aiplam-lettuce-data aiplam-lettuce-playbook
-# ids become aiplam-lettuce@aiplam-lettuce-playbook and aiplam-lettuce@aiplam-lettuce-fork
+# ids become aiplam-lettuce@aiplam-lettuce-playbook
+# and aiplam-lettuce@aiplam-lettuce-fork
 aiplam add aiplam-lettuce aiplam-lettuce-fork --folder skills:ai/skills
 # refused: aiplam-lettuce-review is already linked
 aiplam add aiplam-lettuce aiplam-blueberry-playbook
@@ -56,16 +58,19 @@ aiplam add aiplam-garlic aiplam-tomato-playbook --folder skills:.
 aiplam list
 aiplam status
 
-# select another version: status reports the link to remove, and update removes it
+# select another version: status reports the link to remove, update removes it
 git -C aiplam-lettuce-playbook switch -q --detach v1.0.0
 aiplam status
 aiplam update aiplam-lettuce@aiplam-lettuce-playbook
 
-# a second profile registering the same playbook, in the same target folder: it can replace the first one, not join it
+# a second profile registering the same playbook, in the same target folder: it
+# can replace the first one, not join it
 aiplam profile add other --agent standard
 aiplam add aiplam-tomato aiplam-tomato-playbook --folder skills:. -p other
-aiplam profile enable other                               # refused: the same playbook, both in .agents/skills
-aiplam profile switch other                               # disable default, enable other
+# refused: the same playbook, both in .agents/skills
+aiplam profile enable other
+# disable default, enable other
+aiplam profile switch other
 aiplam profile list
 aiplam profile switch default
 
@@ -76,24 +81,35 @@ aiplam add aiplam-blueberry aiplam-blueberry-playbook -p extra
 aiplam profile enable extra
 aiplam list
 
-# another working scope for Claude Code, with the lettuce playbook under another name, its formats given by hand, and
-# its subagents in agents/ (it could keep its name: the same playbook can be in two enabled profiles whose target
+# another working scope for Claude Code, with the lettuce playbook under another
+# name, its formats given by hand, and its subagents in agents/ (it could keep
+# its name: the same playbook can be in two enabled profiles whose target
 # folders do not overlap, as .claude/... and .agents/skills)
 aiplam profile add greens --agent claude
-aiplam add greens aiplam-lettuce-playbook -p greens -f 'skills:skills:aiplam-lettuce-*' \
-    -f 'subagents:agents:aiplam-lettuce-*.md' -f 'commands:commands:aiplam-lettuce-*' -f 'rules:rules:aiplam-lettuce-*'
+aiplam add greens aiplam-lettuce-playbook -p greens \
+    -f 'skills:skills:aiplam-lettuce-*' -f 'subagents:agents:aiplam-lettuce-*.md' \
+    -f 'commands:commands:aiplam-lettuce-*' -f 'rules:rules:aiplam-lettuce-*'
 aiplam profile enable greens
 aiplam list
-aiplam profile disable greens                             # ~/.claude is removed once empty
+# ~/.claude is removed once empty
+aiplam profile disable greens
 
-# a project's managed folder, used by the commands run anywhere inside ~/projects/demo
+# a project's managed folder, used by the commands run anywhere inside
+# ~/projects/demo
 mkdir -p ~/projects/demo/module && cd ~/projects/demo
-git init -q                                               # init then suggests what to add to .gitignore
-aiplam init . --agent claude                              # .aiplam in ~/projects/demo (standard would refuse
-                                                          # aiplam-garlic: ~/.agents/skills already links it)
-aiplam add aiplam-garlic ~/playbooks/aiplam-tomato-playbook --folder skills:.   # ~/projects/demo/.claude/skills
-cat .aiplam/default.yaml                                  # folder: ../../playbooks/aiplam-tomato-playbook
+# init then suggests what to add to .gitignore
+git init -q
+# .aiplam in ~/projects/demo (standard would refuse aiplam-garlic:
+# ~/.agents/skills already links it)
+aiplam init . --agent claude
+# linked into ~/projects/demo/.claude/skills
+aiplam add aiplam-garlic ~/playbooks/aiplam-tomato-playbook --folder skills:.
+# folder: ../../playbooks/aiplam-tomato-playbook
+cat .aiplam/default.yaml
+
 cd module
-aiplam status                                             # the project's managed folder, and its git repository
-aiplam list --user                                        # the user managed folder's links
+# the project's managed folder, and its git repository
+aiplam status
+# the user managed folder's links
+aiplam list --user
 ```

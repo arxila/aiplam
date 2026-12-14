@@ -156,6 +156,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/hugo"
           tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP/hugo" hugo
           echo "$RUNNER_TEMP/hugo" >> "$GITHUB_PATH"
+      # The website's home page copies some commands: they must still be in README.md or docs/.
+      - name: Check the website's home page
+        working-directory: aiplam-site
+        run: python3 scripts/check-home.py ../aiplam
       - name: Build the website
         working-directory: aiplam-site
         env:

@@ -4,14 +4,22 @@ To try aiplam without a playbook of your own, use the example playbooks of this 
 works as a project (everything stays in `~/aiplam-try`; remove it when done):
 
 ```bash
-git clone --depth 1 https://github.com/arxila/aiplam ~/aiplam-try/aiplam      # for its example playbooks
+# aiplam's repository, for its example playbooks, and a project folder
+git clone --depth 1 https://github.com/arxila/aiplam ~/aiplam-try/aiplam
 mkdir ~/aiplam-try/project
 cd ~/aiplam-try/project
-aiplam init . --agent claude                        # make this folder a managed folder, for Claude Code
+
+# make this folder a managed folder, for Claude Code
+aiplam init . --agent claude
+
+# add an example playbook: its skills, command and rule, linked into .claude
 aiplam add aiplam-lettuce ../aiplam/testdata/playbooks/aiplam-lettuce-playbook
-aiplam list                                         # its skills, command and rule, linked into .claude
-aiplam status                                       # anything that needs attention
-aiplam remove aiplam-lettuce                        # its links are removed, and the empty folders
+aiplam list
+# anything that needs attention
+aiplam status
+
+# remove it: its links are removed, and the empty folders
+aiplam remove aiplam-lettuce
 ```
 
 [testdata/README.md](../testdata/README.md) describes the other example playbooks, and what each one shows.
@@ -19,13 +27,21 @@ aiplam remove aiplam-lettuce                        # its links are removed, and
 With a real playbook, for every session of Claude Code (in the home folder):
 
 ```bash
-aiplam init --user --agent claude                   # make ~ a managed folder, with a profile for Claude Code
+# make ~ a managed folder, with a profile for Claude Code
+aiplam init --user --agent claude
+
+# choose the playbook's version
 cd ~/Workspace/acme-ai-playbook
-git checkout v1.2.0                                 # choose the playbook's version
-aiplam add acme .                                   # register it as 'acme', and link its acme-* artifacts
-aiplam list                                         # what is linked, and from where
-git checkout v1.3.0                                 # later: another version...
-aiplam update                                       # ...and its new or removed artifacts are linked or unlinked
+git checkout v1.2.0
+# register it as 'acme', and link its acme-* artifacts
+aiplam add acme .
+# what is linked, and from where
+aiplam list
+
+# later: another version...
+git checkout v1.3.0
+# ...and its new or removed artifacts are linked or unlinked
+aiplam update
 ```
 
 In a project that is a git repository, the links aiplam makes must not be committed: aiplam warns about any that
@@ -35,6 +51,7 @@ configuration](how-it-works.md#sharing-a-projects-configuration)).
 `aiplam add` shows what it finds and the links it would make, and asks before making them:
 
 ```text
+$ aiplam add acme .
 Managed folder: ~ (user managed folder)
 Adding playbook acme (v1.2.0) from ~/Workspace/acme-ai-playbook to profile(s) 'default'
   profile 'default':

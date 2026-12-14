@@ -69,8 +69,11 @@ Other ways to install it:
 - **From a clone of this repository:**
 
   ```bash
-  make build      # ./aiplam for this machine
-  make dist       # in dist/: aiplam-<version>-<os>-<arch>.tar.gz (.zip for Windows), SHA256SUMS and its signature
+  # ./aiplam for this machine
+  make build
+  # in dist/: aiplam-<version>-<os>-<arch>.tar.gz (.zip for Windows),
+  # SHA256SUMS and its signature
+  make dist
   ```
 
   Signing `SHA256SUMS` needs the Arxila release key: without it, run `make SIGN_KEY= dist` for an unsigned build.

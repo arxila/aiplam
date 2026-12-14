@@ -11,11 +11,16 @@ projects.
 - Updating a playbook is switching its clone to another tag and running `aiplam update`.
 
 ```mermaid
+---
+config:
+  flowchart:
+    wrappingWidth: 320
+---
 flowchart TB
     claude(["Claude Code"]) -- reads its skills and subagents --> managed
-    managed["managed folder (here, the home folder, ~)<br>~/.aiplam/: aiplam's configuration<br>~/.claude/skills/acme-deploy<br>~/.claude/skills/acme-review<br>~/.claude/agents/acme-reviewer.md"]
+    managed["<b>managed folder</b> <i>(here, the home folder, <code>~</code>)</i><br><code>~/.aiplam/</code>: <i>aiplam's configuration</i><br><code>~/.claude/skills/acme-deploy</code><br><code>~/.claude/skills/acme-review</code><br><code>~/.claude/agents/acme-reviewer.md</code>"]
     managed -- links made by aiplam --> playbook
-    playbook["playbook folder:<br>~/Workspace/acme-ai-playbook<br>(a git clone, checked out at tag v1.2.0)<br>skills/acme-deploy/<br>skills/acme-review/<br>subagents/acme-reviewer.md"]
+    playbook["<b>playbook folder</b><br><code>~/Workspace/acme-ai-playbook</code><br><i>(a git clone, checked out at tag <code>v1.2.0</code>)</i><br><code>skills/acme-deploy/</code><br><code>skills/acme-review/</code><br><code>subagents/acme-reviewer.md</code>"]
 ```
 
 Playbooks do not replace the artifacts that each repository brings itself, in its own agent folders: those stay
@@ -31,14 +36,15 @@ only creates and removes links, and the folders that hold them (see [Clean by de
 ## Documentation
 
 - [Install](docs/install.md) and [Quick start](docs/quick-start.md)
-- [Concepts](docs/concepts.md): artifacts, playbooks, target folders, profiles, managed folders
-- [Agents in detail](docs/agents-in-detail.md): the agents supported, the formats each agent reads, and guidelines (`AGENTS.md`
-  and the like)
-- [How it works](docs/how-it-works.md): linking, Windows, keeping links in step (and confirming changes), collisions,
+- [Concepts](docs/concepts.md): Artifacts, playbooks, target folders, profiles, managed folders
+- [Agents in detail](docs/agents-in-detail.md): The agents supported, the formats each agent reads, and guidelines
+  (`AGENTS.md` and the like)
+- [How it works](docs/how-it-works.md): Linking, Windows, keeping links in step (and confirming changes), collisions,
   finding the managed folder, sharing, monorepos, editing by hand
 - [Clean by design](docs/clean-by-design.md)
-- [Reference](docs/reference/README.md): commands, configuration files, colors, exit codes
-- [Example playbooks](testdata/README.md): the playbooks of this repository, to try aiplam with
+- [Cookbook](docs/cookbook/README.md): Recipes for real situations, with their commands and output
+- [Reference](docs/reference/README.md): Commands, configuration files, colors, exit codes
+- [Example playbooks](testdata/README.md): The playbooks of this repository, to try aiplam with
 
 ## Install
 
@@ -72,14 +78,22 @@ To try aiplam without a playbook of your own, use the example playbooks of this 
 works as a project (everything stays in `~/aiplam-try`; remove it when done):
 
 ```bash
-git clone --depth 1 https://github.com/arxila/aiplam ~/aiplam-try/aiplam      # for its example playbooks
+# aiplam's repository, for its example playbooks, and a project folder
+git clone --depth 1 https://github.com/arxila/aiplam ~/aiplam-try/aiplam
 mkdir ~/aiplam-try/project
 cd ~/aiplam-try/project
-aiplam init . --agent claude                        # make this folder a managed folder, for Claude Code
+
+# make this folder a managed folder, for Claude Code
+aiplam init . --agent claude
+
+# add an example playbook: its skills, command and rule, linked into .claude
 aiplam add aiplam-lettuce ../aiplam/testdata/playbooks/aiplam-lettuce-playbook
-aiplam list                                         # its skills, command and rule, linked into .claude
-aiplam status                                       # anything that needs attention
-aiplam remove aiplam-lettuce                        # its links are removed, and the empty folders
+aiplam list
+# anything that needs attention
+aiplam status
+
+# remove it: its links are removed, and the empty folders
+aiplam remove aiplam-lettuce
 ```
 
 [testdata/README.md](testdata/README.md) describes the other example playbooks, and what each one shows.

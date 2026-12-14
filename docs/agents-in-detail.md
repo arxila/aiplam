@@ -59,7 +59,8 @@ acme-ai-playbook/subagents/
 For example, for Copilot:
 
 ```bash
-aiplam add acme ~/Workspace/acme-ai-playbook -f 'subagents:subagents:acme-*.agent.md' \
+aiplam add acme ~/Workspace/acme-ai-playbook \
+    -f 'subagents:subagents:acme-*.agent.md' \
     -f 'instructions:instructions:acme-*.instructions.md'
 ```
 
@@ -68,8 +69,8 @@ aiplam add acme ~/Workspace/acme-ai-playbook -f 'subagents:subagents:acme-*.agen
 Agents also read a main instructions file: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`...
 aiplam does not link or edit those files:
 
-- each has a fixed name, so there can be only one per folder: several playbooks could not each provide one;
-- it would collide with the one the user (or the project) already has.
+- Each has a fixed name, so there can be only one per folder: several playbooks could not each provide one;
+- It would collide with the one the user (or the project) already has.
 
 Instead, a playbook provides its guidelines as **rules** or **instructions**: files named after the playbook like any
 other artifact (`acme-guidelines.md`), which agents load besides the main instructions file:

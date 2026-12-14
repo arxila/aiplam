@@ -6,10 +6,15 @@ For each playbook of each enabled profile, and for each kind of the profile's ta
 artifact into the target folder:
 
 ```mermaid
+---
+config:
+  flowchart:
+    wrappingWidth: 320
+---
 flowchart TB
-    profile["profile 'default'<br>kind skills:<br>target folder: .claude/skills"] --> link["#lt;managed folder#gt;/.claude/skills/#lt;entry#gt;"]
-    playbook["playbook 'acme'<br>subfolder for skills: skills/<br>format for skills: acme-*"] --> entry["#lt;playbook folder#gt;/skills/#lt;entry#gt;"]
-    link -- "link, for each #lt;entry#gt; matching acme-*" --> entry
+    profile["<b>profile</b> <code>default</code><br>kind <code>skills</code>:<br>target folder: <code>.claude/skills</code>"] --> link["<code><i>#lt;managed folder#gt;</i>/.claude/skills/<i>#lt;entry#gt;</i></code>"]
+    playbook["<b>playbook</b> <code>acme</code><br>subfolder for skills: <code>skills/</code><br>format for skills: <code>acme-*</code>"] --> entry["<code><i>#lt;playbook folder#gt;</i>/skills/<i>#lt;entry#gt;</i></code>"]
+    link -- "link, for each <code>#lt;entry#gt;</code> matching <code>acme-*</code>" --> entry
 ```
 
 - A link has the artifact's own name: `.claude/skills/acme-deploy` leads to `skills/acme-deploy`.
@@ -26,14 +31,14 @@ flowchart TB
 On Windows, links to files need developer mode or administrator rights, which many users do not have. Without them,
 aiplam links what it can and skips the rest:
 
-- folders (skills) are always linked: directory junctions need no rights (except folders on a network share, whose
+- Folders (skills) are always linked: directory junctions need no rights (except folders on a network share, whose
   links are symbolic links: those fail without the rights, and the command changes nothing);
-- files (subagents, commands, rules, instructions) are **skipped**, with a warning listing them, and everything else
+- Files (subagents, commands, rules, instructions) are **skipped**, with a warning listing them, and everything else
   is linked: `add` still registers the playbook, and `profile enable` still enables the profile;
 - `aiplam status` lists them too, but does not count them as problems, so it can still succeed;
 - `aiplam list` ends by saying how many artifacts are not linked for this reason;
-- links to files made earlier, when the rights were available, are still removed when needed (that needs no rights);
-- once developer mode is turned on (or administrator rights are available), `aiplam status` shows which
+- Links to files made earlier, when the rights were available, are still removed when needed (that needs no rights);
+- Once developer mode is turned on (or administrator rights are available), `aiplam status` shows which
   `aiplam update` commands link what was skipped.
 
 ```text
@@ -54,6 +59,11 @@ computes the links that should exist afterwards, compares them with the links on
 difference:
 
 ```mermaid
+---
+config:
+  flowchart:
+    wrappingWidth: 320
+---
 flowchart TB
     command["a command that changes links"] --> wanted["the links that should exist afterwards"]
     wanted --> compare{"compared with<br>the links on disk"}
@@ -73,7 +83,8 @@ flowchart TB
 | `profile remove` | an enabled profile is deleted | none | its playbooks' links |
 
 ```text
-$ git checkout v1.3.0              # v1.3.0 adds skills/acme-audit/ and deletes skills/acme-review/
+$ # v1.3.0 adds skills/acme-audit/ and deletes skills/acme-review/
+$ git checkout v1.3.0
 $ aiplam update acme
 Managed folder: ~ (user managed folder)
 Updating playbook acme of profile 'default' (v1.3.0) from ~/Workspace/acme-ai-playbook
@@ -109,13 +120,13 @@ changing them:
 Every link belongs to a single playbook of a single profile, so that removing a playbook, or disabling a profile, never
 removes a link that something else still needs. A command refuses to run, and changes nothing, when, afterwards:
 
-- two playbooks would link something at the same place, in the same profile or in profiles enabled together, even if
+- Two playbooks would link something at the same place, in the same profile or in profiles enabled together, even if
   both would link the same artifact;
-- the same playbook (same name and playbook folder) would be registered in two enabled profiles whose target folders
+- The same playbook (same name and playbook folder) would be registered in two enabled profiles whose target folders
   overlap: the same folder (however it is reached, through links or in another case), or one inside the other. With
   target folders apart, each profile links the playbook in its own (see
   [Several agents at once](concepts.md#several-agents-at-once));
-- something is already where a link must go: a file, a folder, or even a link to the same artifact that aiplam did not
+- Something is already where a link must go: a file, a folder, or even a link to the same artifact that aiplam did not
   make for that playbook. The one exception is a link to a file that is skipped on Windows without developer mode
   (see [Windows without developer mode](#windows-without-developer-mode)): what is there is left alone, as nothing is
   created there. When a file or folder is in the way, the message says whether it is an identical copy of the
@@ -123,9 +134,14 @@ removes a link that something else still needs. A command refuses to run, and ch
   ignores the files that file managers create in it (`.DS_Store`, `Thumbs.db`, `desktop.ini`).
 
 ```mermaid
+---
+config:
+  flowchart:
+    wrappingWidth: 320
+---
 flowchart LR
-    tools["profile 'default' (enabled)<br>playbook tools: skills/tools-git/"] --> target[".claude/skills/tools-git<br>refused"]
-    extras["profile 'acme' (being enabled)<br>playbook extras: skills/tools-git/"] --> target
+    tools["<b>profile</b> <code>default</code> <i>(enabled)</i><br>playbook <code>tools</code>: <code>skills/tools-git/</code>"] --> target["<code>.claude/skills/tools-git</code><br><b>refused</b>"]
+    extras["<b>profile</b> <code>acme</code> <i>(being enabled)</i><br>playbook <code>extras</code>: <code>skills/tools-git/</code>"] --> target
 ```
 
 `add`, `update`, `profile enable` and `profile switch` check this for everything that would be linked afterwards, and
@@ -134,7 +150,7 @@ report every collision at once.
 Agents read a project's folders and the user-level folders together, so in a project, aiplam also compares the links
 it would make with those of the enabled profiles of the user managed folder (when the home folder is managed):
 
-- a link whose name is already linked in the matching user-level folder would make agents read the artifact twice:
+- A link whose name is already linked in the matching user-level folder would make agents read the artifact twice:
   another clone of the same playbook, the same playbook at another version, or another playbook with an artifact of the
   same name. The matching folder is the same folder under the home folder (`.claude/skills` and `~/.claude/skills`),
   or, for agents that use other folders there, the user folder of their template (`.github/skills` and
@@ -142,7 +158,7 @@ it would make with those of the enabled profiles of the user managed folder (whe
 - `add` refuses such a playbook, and changes nothing: use it only in the user managed folder, or only in the project;
 - `update`, `profile enable` and `profile switch` warn about it, but go ahead (the user managed folder can get the
   playbook after the project, and the project's links must still be kept in step), and `status` reports it;
-- folders that agents do not read together are not compared (a skill in `.agents/skills` for Codex and in
+- Folders that agents do not read together are not compared (a skill in `.agents/skills` for Codex and in
   `~/.claude/skills` for Claude Code), and two projects can use the same playbook: each has its own folders.
 
 ## Finding the managed folder
@@ -151,8 +167,13 @@ Every command acts on one managed folder, found from the folder it starts from (
 given to `status` and `list`):
 
 ```mermaid
+---
+config:
+  flowchart:
+    wrappingWidth: 320
+---
 flowchart TD
-    start(["start folder"]) --> has{"has a .aiplam folder?"}
+    start(["start folder"]) --> has{"has a <code>.aiplam</code> folder?"}
     has -- yes --> use["use it"]
     has -- no --> top{"is it the home folder,<br>or the file system root?"}
     top -- yes --> home["use the home folder, if it is managed<br>(if not, fail)"]
@@ -186,16 +207,21 @@ aiplam does not check what other managed folders link, nor which of them an agen
 ## Sharing a project's configuration
 
 ```mermaid
+---
+config:
+  flowchart:
+    wrappingWidth: 320
+---
 flowchart LR
     subgraph shared ["committed: shared by everyone"]
-        profiles[".aiplam/#lt;profile#gt;.yaml:<br>the profiles, with playbook<br>folders relative to the project"]
-        gitignore[".gitignore: lines that keep<br>the links out of git"]
+        profiles["<code>.aiplam/#lt;profile#gt;.yaml</code>:<br><i>the profiles, with playbook<br>folders relative to the project</i>"]
+        gitignore["<code>.gitignore</code>: <i>lines that keep<br>the links out of git</i>"]
     end
     subgraph own ["each machine's own:<br>never committed"]
-        enabled[".aiplam/.local/:<br>the enabled profiles"]
-        links["the links, in the<br>target folders"]
+        enabled["<code>.aiplam/.local/</code>:<br><i>the enabled profiles</i>"]
+        links["<b>the links</b>, in the<br>target folders"]
     end
-    playbooks["the playbook folders:<br>inside the project,<br>or cloned at the same<br>place next to it, at the<br>tag each one checks out"]
+    playbooks["<b>the playbook folders</b>:<br><i>inside the project,<br>or cloned at the same<br>place next to it, at the<br>tag each one checks out</i>"]
     profiles -- name --> playbooks
     links -- lead to --> playbooks
 ```
@@ -243,13 +269,16 @@ registering each module as a playbook, and grouping related modules in profiles:
 # all run from the monorepo's top folder, ~/Workspace/shop
 aiplam init . --folder skills:.agents/skills --profile finance --profile discovery
 
-# aiplam add <playbook name> <module folder> -p <profile> --folder <kind>:<module's subfolder>:<format>
+# aiplam add <playbook name> <module folder> -p <profile> \
+#     --folder <kind>:<module's subfolder>:<format>
 aiplam add billing billing-backend -p finance --folder 'skills:.agents/skills:*'
 aiplam add payments payments-gateway -p finance --folder 'skills:.agents/skills:*'
 aiplam add search search-engine -p discovery --folder 'skills:.agents/skills:*'
 
-aiplam profile switch finance      # agents started at the top get the billing and payments skills
-aiplam profile enable discovery    # and now the search skills too
+# agents started at the top get the billing and payments skills
+aiplam profile switch finance
+# and now the search skills too
+aiplam profile enable discovery
 ```
 
 - The format `*` links every skill with its own name, so two modules with a skill of the same name cannot be enabled
@@ -274,7 +303,8 @@ file does not move any link: aiplam remembers each enabled profile as it was whe
 command. So, after editing the file of an enabled profile (or after a `git pull` that changes it):
 
 ```bash
-aiplam profile enable default     # enable it again: only the links that differ are created or removed
+# enable it again: only the links that differ are created or removed
+aiplam profile enable default
 ```
 
 - If the change cannot be applied (a collision, a missing playbook folder), everything stays as it was.

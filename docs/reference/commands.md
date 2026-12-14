@@ -16,44 +16,50 @@ aiplam profile enable|disable|switch <profile>[,<profile>...]     # choose the p
 Run `aiplam <command> --help` for the full details of each command, and `aiplam` (or `aiplam --help`) for this
 overview.
 
-**Common options:**
+## Common options
 
-- `-u`, `--user`: use the user managed folder, wherever the command is run.
-- `-p`, `--profile P,...`: for `add`, `update` and `remove`, the profiles to act on, enabled or not. It can be left out
+- `-u`, `--user`: Use the user managed folder, wherever the command is run.
+- `-p`, `--profile P,...`: For `add`, `update` and `remove`, the profiles to act on, enabled or not. It can be left out
   when exactly one profile is enabled (and always with `update --all`). For `init`, the names of the first profiles.
-- `-y`, `--yes`: for `add`, `update`, `remove` and `profile`, make the changes to links without asking (see [Confirming
+- `-y`, `--yes`: For `add`, `update`, `remove` and `profile`, make the changes to links without asking (see [Confirming
   the changes](../how-it-works.md#confirming-the-changes)); needed without a terminal, or with the output redirected.
-- `-h`, `--help`: the command's help.
+- `-h`, `--help`: The command's help.
 - Options that take lists accept repeated options or comma-separated values; quote values holding commas or colons
   (`--folder 'skills:"my, folder"'`). `--` ends the options.
 
-**`aiplam init <folder> | --user`** makes a folder a managed folder:
+## `aiplam init`
 
-- creates its `.aiplam` folder, and its first profiles (`default`, or those given with `--profile`), all with the same
+`aiplam init <folder> | --user` makes a folder a managed folder:
+
+- Creates its `.aiplam` folder, and its first profiles (`default`, or those given with `--profile`), all with the same
   target folders, enabled;
-- `-a`, `--agent A`: take the target folders from an agent template (`claude`, `junie:standard`, ...);
-- `-f`, `--folder K:F,...`: or give them by hand, as `<kind>:<target folder>` (`skills:.agents/skills`). A kind given
+- `-a`, `--agent A`: Take the target folders from an agent template (`claude`, `junie:standard`, ...);
+- `-f`, `--folder K:F,...`: Or give them by hand, as `<kind>:<target folder>` (`skills:.agents/skills`). A kind given
   more than once gets several target folders, and its artifacts are linked into each (`-f
   skills:.claude/skills,skills:.agents/skills`: see [Several agents at once](../concepts.md#several-agents-at-once)). No
   two target folders can be the same folder, or one inside the other, even through a link;
-- when the folder is in a git repository, it notes that the links must be ignored by git (see [Sharing a project's
+- When the folder is in a git repository, it notes that the links must be ignored by git (see [Sharing a project's
   configuration](../how-it-works.md#sharing-a-projects-configuration)).
 
-**`aiplam status [<folder> | --user]`** shows the managed folder and its enabled profiles, and reports everything
+## `aiplam status`
+
+`aiplam status [<folder> | --user]` shows the managed folder and its enabled profiles, and reports everything
 that needs attention, exiting with 1 if there is anything:
 
-- problems in the configuration files, and missing playbook folders;
-- enabled profiles whose files have changed since they were enabled (`profile enable` brings their links up to date);
-- the links `update` would create or remove, or why it would refuse to;
-- in a project, links that would duplicate those of the user managed folder (see [One owner per
+- Problems in the configuration files, and missing playbook folders;
+- Enabled profiles whose files have changed since they were enabled (`profile enable` brings their links up to date);
+- The links `update` would create or remove, or why it would refuse to;
+- In a project, links that would duplicate those of the user managed folder (see [One owner per
   link](../how-it-works.md#one-owner-per-link));
-- links left behind (see [Editing the configuration by hand](../how-it-works.md#editing-the-configuration-by-hand)), and
+- Links left behind (see [Editing the configuration by hand](../how-it-works.md#editing-the-configuration-by-hand)), and
   links or target folders that cannot be read;
-- target folders, or playbook subfolders, that are files instead of folders;
-- without counting them, the artifacts that cannot be linked on Windows without developer mode, and the links that
+- Target folders, or playbook subfolders, that are files instead of folders;
+- Without counting them, the artifacts that cannot be linked on Windows without developer mode, and the links that
   git does not ignore (with the lines to add to `.gitignore`).
 
-**`aiplam list [<folder> | --user]`** lists the links of the enabled profiles, by profile and kind, with the playbook
+## `aiplam list`
+
+`aiplam list [<folder> | --user]` lists the links of the enabled profiles, by profile and kind, with the playbook
 and version of each, the version a skill declares, and broken links:
 
 ```text
@@ -65,29 +71,39 @@ Profile default (agent claude)
     acme-reviewer.md  playbook acme (v1.2.0)
 ```
 
-**`aiplam add <name> <playbookfolder>`** registers a playbook in profiles and, in those that are enabled, links its
+## `aiplam add`
+
+`aiplam add <name> <playbookfolder>` registers a playbook in profiles and, in those that are enabled, links its
 artifacts:
 
-- `-f`, `--folder K:S[:F],...`: the subfolder `S` and format `F` of kind `K` (defaults: `K` and `<name>-*`). `S` is
+- `-f`, `--folder K:S[:F],...`: The subfolder `S` and format `F` of kind `K` (defaults: `K` and `<name>-*`). `S` is
   `.` for the playbook folder itself; `K` must be a kind of every profile given. When `K` has several target folders,
   its artifacts are linked into all of them;
-- `-p`, `--profile P,...`: the profiles to register it in.
+- `-p`, `--profile P,...`: The profiles to register it in.
 
-**`aiplam update [<selector>]`** links a playbook's new artifacts and unlinks those that no longer exist, in each
+## `aiplam update`
+
+`aiplam update [<selector>]` links a playbook's new artifacts and unlinks those that no longer exist, in each
 profile given (or the only enabled one). Without a selector, it updates the playbook registered for the current folder.
 With `-A`, `--all`, it updates every playbook of every enabled profile (or of the profiles given with `--profile`).
 
-**`aiplam remove <selector>`** removes a playbook's links (in enabled profiles) and unregisters it. Only links are
+## `aiplam remove`
+
+`aiplam remove <selector>` removes a playbook's links (in enabled profiles) and unregisters it. Only links are
 removed: the playbook folder is left in place.
+
+## Selectors
 
 A **selector** designates a playbook in a profile, as:
 
-- an id (`acme@acme-ai-playbook`);
-- a name, when only one playbook has it;
-- a playbook folder, when only one playbook is registered there;
-- a name and a playbook folder.
+- An id (`acme@acme-ai-playbook`);
+- A name, when only one playbook has it;
+- A playbook folder, when only one playbook is registered there;
+- A name and a playbook folder.
 
-**`aiplam profile <subcommand>`** manages profiles:
+## `aiplam profile`
+
+`aiplam profile <subcommand>` manages profiles:
 
 | Subcommand | What it does |
 |---|---|
