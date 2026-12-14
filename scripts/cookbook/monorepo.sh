@@ -27,41 +27,45 @@ quiet 'git init -q --bare -b main --template= ~/git-server/shop.git'
 quiet 'git clone -q --template= ~/git-server/shop.git ~/Work/shop'
 M=$HOME/Work/shop
 skill "$M/billing/.agents/skills/billing-invoices" "How invoices are numbered and stored"
-skill "$M/checkout/.agents/skills/checkout-cart" "How the cart keeps prices and stock"
+skill "$M/billing-libs/.agents/skills/billing-libs-pay" "How payment amounts and currencies are handled"
 skill "$M/search/.agents/skills/search-index" "How the product index is rebuilt"
+skill "$M/common-utils/.agents/skills/common-utils-logging" "How every module logs"
 printf '# Shop\n' >"$M/README.md"
 commit "$M" "Shop"
 quiet 'git -C ~/Work/shop push -q origin main'
 cd "$M"
 
 step "One profile per area, each module a playbook"
-run 'aiplam init . --folder skills:.agents/skills,skills:.claude/skills --profile checkout,discovery'
-ask 'aiplam add billing billing --profile checkout --folder skills:.agents/skills'
-run 'aiplam add checkout checkout --profile checkout --folder skills:.agents/skills --yes'
+run 'aiplam init . --folder skills:.agents/skills,skills:.claude/skills --profile finance'
+run 'aiplam profile add discovery --folder skills:.agents/skills,skills:.claude/skills'
+ask 'aiplam add billing billing --profile finance --folder skills:.agents/skills'
+run 'aiplam add billing-libs billing-libs --profile finance --folder skills:.agents/skills --yes'
 run 'aiplam add search search --profile discovery --folder skills:.agents/skills --yes'
+run 'aiplam add common-utils common-utils --profile finance,discovery --folder skills:.agents/skills --yes'
 
 step "Keep the links out of git, share the profiles"
 run 'aiplam status'
-printf '%s\n' '/.agents/skills/billing-*' '/.claude/skills/billing-*' '/.agents/skills/checkout-*' \
-  '/.claude/skills/checkout-*' '/.agents/skills/search-*' '/.claude/skills/search-*' >.gitignore
+printf '%s\n' '/.agents/skills/billing-*' '/.claude/skills/billing-*' '/.agents/skills/billing-libs-*' \
+  '/.claude/skills/billing-libs-*' '/.agents/skills/search-*' '/.claude/skills/search-*' \
+  '/.agents/skills/common-utils-*' '/.claude/skills/common-utils-*' >.gitignore
 run 'cat .gitignore'
 run 'git status --short'
 commit "$M" "Share the aiplam profiles"
 quiet 'git push -q origin main'
 
 step "Work on one area"
-run 'aiplam profile switch checkout --yes'
 run 'aiplam profile switch discovery --yes'
+run 'aiplam profile switch finance --yes'
 
 step "Keep the links current after every pull"
 mkdir -p .git/hooks
 printf '#!/bin/sh\naiplam update --all --yes\n' >.git/hooks/post-merge
 chmod +x .git/hooks/post-merge
 run 'cat .git/hooks/post-merge'
-# A colleague adds a skill to the search module.
+# A colleague adds a skill to the billing module.
 quiet 'git clone -q --template= ~/git-server/shop.git ~/colleague-shop'
-skill "$HOME/colleague-shop/search/.agents/skills/search-ranking" "How search results are ranked"
-commit "$HOME/colleague-shop" "Search: ranking"
+skill "$HOME/colleague-shop/billing/.agents/skills/billing-refunds" "How refunds are issued and booked"
+commit "$HOME/colleague-shop" "Billing: refunds"
 quiet 'git -C ~/colleague-shop push -q origin main'
 run 'git pull -q'
 run 'aiplam list'
@@ -71,8 +75,8 @@ quiet 'rm -rf ~/colleague-shop'
 quiet 'git clone -q --template= ~/git-server/shop.git ~/Work/shop-2'
 cd "$HOME/Work/shop-2"
 run 'aiplam status'
-run 'aiplam profile enable checkout --yes'
+run 'aiplam profile enable finance --yes'
 
 step "Undo"
-run 'aiplam profile disable checkout --yes'
+run 'aiplam profile disable finance --yes'
 run 'rm -r .aiplam'

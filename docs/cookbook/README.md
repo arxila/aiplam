@@ -8,7 +8,7 @@ Pick the one that sounds like yours:
 - [Updating playbooks, and going back](updating-playbooks.md): Versions are git tags, and aiplam follows the checkout.
 - [Switching between clients](switching-clients.md): One set of skills for each client, and one you use for all of them.
 - [Focused sessions in a monorepo](monorepo.md): Many modules with skills of their own, and sessions that load only
-  the area being worked on.
+  those of the modules being worked on.
 - [Using several agents with one playbook](using-several-agents.md): You use two agents, and want your own skills in
   both, in every project, without copies.
 - [Sharing a project's configuration](sharing-configuration.md): A colleague clones the project and gets the same
