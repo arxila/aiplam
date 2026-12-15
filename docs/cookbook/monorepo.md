@@ -24,10 +24,12 @@ flowchart TB
         billing["<code>billing/.agents/skills/</code>"]
         libs["<code>billing-libs/.agents/skills/</code>"]
         utils1["<code>common-utils/.agents/skills/</code>"]
+        billing ~~~ libs ~~~ utils1
     end
     subgraph discovery ["profile discovery"]
         search["<code>search/.agents/skills/</code>"]
         utils2["<code>common-utils/.agents/skills/</code>"]
+        search ~~~ utils2
     end
 ```
 
@@ -43,7 +45,7 @@ flowchart TB
 ├── search/.agents/skills/search-index/
 ├── .agents/skills/                with 'finance' enabled:
 │   ├── billing-invoices      ──►  billing/.agents/skills/billing-invoices
-│   ├── billing-libs-pay    ──►  billing-libs/.agents/skills/billing-libs-pay
+│   ├── billing-libs-pay      ──►  billing-libs/.agents/skills/billing-libs-pay
 │   └── common-utils-logging  ──►  common-utils/.agents/skills/common-utils-logging
 └── .claude/skills/                the same, for Claude Code
 ```
