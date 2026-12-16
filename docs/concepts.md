@@ -128,6 +128,9 @@ disabling profiles. Any number of profiles can be enabled at once, combining the
 aiplam profile switch default,vandrel
 ```
 
+- Linking only what the current work needs also keeps short the list of skills that agents put in each session's
+  context: with many skills, some agents shorten or drop their descriptions, and skills stop being used when they
+  should be.
 - `init` creates the first profiles (`default`, unless others are named with `--profile`) and enables them;
   `profile add` creates more, not enabled.
 - No command changes a profile's target folders or agent: edit its file and enable the profile again (see [Editing the

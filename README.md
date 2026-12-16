@@ -32,8 +32,24 @@ sessions in the repository get both. (In a monorepo, the modules' own artifacts 
 `aiplam` never clones, fetches, pulls or switches a playbook's checkout: choosing versions is the developer's job. It
 only creates and removes links, and the folders that hold them (see [Clean by design](docs/clean-by-design.md)).
 
+## Why aiplam
+
+- **One clone, many repositories.** A playbook used by many repositories is not copied into each: every developer
+  keeps one clone of it, linked into the home folder or into each project, at the version they check out.
+- **Every kind, every agent.** Skills, subagents, commands, rules and more, from one playbook, linked for Claude Code,
+  Copilot, Codex and others, each in the folders and formats it reads.
+- **Only what the work needs.** Profiles link only the playbooks of the current client, team or area of work, which
+  keeps agents' lists of skills short, and aiplam refuses to link a skill both in the home folder and in a project,
+  where one would silently hide the other.
+- **Clean by design.** No copies and no network connections: aiplam only creates and removes its own links, and the
+  folders that hold them.
+
+[Why aiplam](docs/why-aiplam.md) goes through the problems of sharing playbooks that aiplam solves, and what it does
+not do.
+
 ## Documentation
 
+- [Why aiplam](docs/why-aiplam.md): The problems of sharing playbooks that aiplam solves, and what it does not do
 - [Install](docs/install.md) and [Quick start](docs/quick-start.md)
 - [Concepts](docs/concepts.md): Artifacts, playbooks, target folders, profiles, managed folders
 - [Agents in detail](docs/agents-in-detail.md): The agents supported, the formats each agent reads, and guidelines

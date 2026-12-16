@@ -152,9 +152,11 @@ it would make with those of the enabled profiles of the user managed folder (whe
 
 - A link whose name is already linked in the matching user-level folder would make agents read the artifact twice:
   another clone of the same playbook, the same playbook at another version, or another playbook with an artifact of the
-  same name. The matching folder is the same folder under the home folder (`.claude/skills` and `~/.claude/skills`),
-  or, for agents that use other folders there, the user folder of their template (`.github/skills` and
-  `~/.copilot/skills`), however the user managed folder's profiles reach it (through folder links, or in another case);
+  same name. Agents differ in which of the two they use (some use the user-level one over the project's), so one
+  would silently hide the other. The matching folder is the same folder under the home folder (`.claude/skills` and
+  `~/.claude/skills`), or, for agents that use other folders there, the user folder of their template (`.github/skills`
+  and `~/.copilot/skills`), however the user managed folder's profiles reach it (through folder links, or in another
+  case);
 - `add` refuses such a playbook, and changes nothing: use it only in the user managed folder, or only in the project;
 - `update`, `profile enable` and `profile switch` warn about it, but go ahead (the user managed folder can get the
   playbook after the project, and the project's links must still be kept in step), and `status` reports it;
